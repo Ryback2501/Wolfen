@@ -5,6 +5,7 @@ target_link_libraries(wolfen_tests PRIVATE game Catch2::Catch2WithMain)
 # The tests compare against the real VERSION file, the single source of the version.
 target_compile_definitions(wolfen_tests PRIVATE WOLFEN_VERSION_FILE="${PROJECT_SOURCE_DIR}/VERSION")
 wolfen_set_warnings(wolfen_tests)
+wolfen_set_language_standard(wolfen_tests)
 
 list(APPEND CMAKE_MODULE_PATH "${catch2_SOURCE_DIR}/extras")
 include(Catch)

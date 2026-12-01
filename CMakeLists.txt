@@ -16,6 +16,8 @@ if(APPLE)
     enable_language(OBJC OBJCXX)
 endif()
 
+# The default for third-party code (bgfx sets its own); our own targets ask for C++23 with
+# wolfen_set_language_standard().
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -26,6 +28,7 @@ set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(Warnings)
+include(LanguageStandard)
 include(Dependencies)
 
 add_subdirectory(engine)

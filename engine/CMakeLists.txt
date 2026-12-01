@@ -19,3 +19,4 @@ target_include_directories(engine PRIVATE "${PROJECT_BINARY_DIR}/generated/engin
 # not reach the game or the tests.
 target_link_libraries(engine PRIVATE SDL3::SDL3-static bgfx)
 wolfen_set_warnings(engine)
+wolfen_set_language_standard(engine)
