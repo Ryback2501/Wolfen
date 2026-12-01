@@ -230,7 +230,7 @@ Window::NativeHandles SdlWindow::nativeHandles() const {
             .windowHandle =
                 SDL_GetPointerProperty(properties, SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr),
             .displayConnection = nullptr};
-#elif defined(__APPLE__)
+#elifdef __APPLE__
     return {.kind = Window::NativeHandles::Kind::Cocoa,
             .windowHandle =
                 SDL_GetPointerProperty(properties, SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, nullptr),
