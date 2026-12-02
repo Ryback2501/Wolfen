@@ -59,8 +59,8 @@ const std::string hintLine = "Run 'wolfen --help' to see the available options.\
 
 // An option error: the message on stderr, then the hint line; nothing on stdout, no window, exit 1.
 void requireOptionError(FakeGraphicsSystem& graphicsSystem,
-                        std::initializer_list<std::string_view> args, const std::string& message) {
-    const LauncherRun run{graphicsSystem, args};
+                        std::initializer_list<std::string_view> words, const std::string& message) {
+    const LauncherRun run{graphicsSystem, words};
     REQUIRE(run.err() == message + "\n" + hintLine);
     REQUIRE(run.out().empty());
     REQUIRE(graphicsSystem.record.steps.empty());
@@ -68,10 +68,10 @@ void requireOptionError(FakeGraphicsSystem& graphicsSystem,
 }
 
 // A start in fullscreen with the given graphics API choice: the start line, no error, exit 0.
-void requireFullscreenStart(std::initializer_list<std::string_view> args,
+void requireFullscreenStart(std::initializer_list<std::string_view> words,
                             std::optional<GraphicsApi> graphicsApi) {
     FakeGraphicsSystem graphicsSystem;
-    const LauncherRun run{graphicsSystem, args};
+    const LauncherRun run{graphicsSystem, words};
     REQUIRE(run.out() == versionLine());
     REQUIRE(run.err().empty());
     REQUIRE(graphicsSystem.record.windowSettings.windowMode == WindowMode::Fullscreen);
@@ -98,12 +98,12 @@ void requirePrimaryScreenThenSaved(const std::optional<std::string>& settingsTex
 // A start with the given options in a window that ends with the given quit event: the screen the
 // window was on is saved in the game's folder, with no warning, exit 0.
 void requireScreenSavedOnQuit(Window::Event quitEvent,
-                              std::initializer_list<std::string_view> args) {
+                              std::initializer_list<std::string_view> words) {
     const TempFolder folder;
     FakeGraphicsSystem graphicsSystem;
     graphicsSystem.screen = {.name = "HDMI-2", .position = Point{.x = 1920, .y = 0}};
     graphicsSystem.events = {{}, {quitEvent}};
-    const LauncherRun run{graphicsSystem, folder.path(), args};
+    const LauncherRun run{graphicsSystem, folder.path(), words};
     REQUIRE(folder.text("settings.ini") == "screen=HDMI-2\nscreen_position=1920,0\n");
     REQUIRE(run.err().empty());
     REQUIRE(run.exitCode() == 0);
@@ -111,11 +111,11 @@ void requireScreenSavedOnQuit(Window::Event quitEvent,
 
 // A start with the given options and a saved screen: the window is asked for that screen, by its
 // name and its position.
-void requireOpensOnSavedScreen(std::initializer_list<std::string_view> args) {
+void requireOpensOnSavedScreen(std::initializer_list<std::string_view> words) {
     const TempFolder folder;
     folder.write("settings.ini", "screen=HDMI-2\nscreen_position=1920,0\n");
     FakeGraphicsSystem graphicsSystem;
-    const LauncherRun run{graphicsSystem, folder.path(), args};
+    const LauncherRun run{graphicsSystem, folder.path(), words};
     REQUIRE(graphicsSystem.record.windowSettings.screen ==
             Screen{.name = "HDMI-2", .position = Point{.x = 1920, .y = 0}});
     REQUIRE(run.exitCode() == 0);
@@ -123,18 +123,18 @@ void requireOpensOnSavedScreen(std::initializer_list<std::string_view> args) {
 
 // Options that open no window, with a saved screen and with none: no window, the settings file is
 // not changed, and none is created.
-void requireSettingsLeftAlone(std::initializer_list<std::string_view> args) {
+void requireSettingsLeftAlone(std::initializer_list<std::string_view> words) {
     const TempFolder folder;
     folder.write("settings.ini", "screen=HDMI-2\n");
     FakeGraphicsSystem graphicsSystem;
     graphicsSystem.screen.name = "DP-1";
-    const LauncherRun run{graphicsSystem, folder.path(), args};
+    const LauncherRun run{graphicsSystem, folder.path(), words};
     REQUIRE(graphicsSystem.record.steps.empty());
     REQUIRE(folder.text("settings.ini") == "screen=HDMI-2\n");
 
     const TempFolder noFile;
     FakeGraphicsSystem again;
-    const LauncherRun runAgain{again, noFile.path(), args};
+    const LauncherRun runAgain{again, noFile.path(), words};
     REQUIRE_FALSE(noFile.hasFile("settings.ini"));
 }
 
@@ -153,10 +153,10 @@ std::ptrdiff_t countOf(const std::vector<std::string>& steps, std::string_view s
 // A start with the given options on a computer where only Vulkan can draw with the CPU: the game
 // draws with the CPU on Vulkan, never starts a renderer on the graphics card, says so in the title,
 // and exits with 0.
-void requireSoftwareStart(std::initializer_list<std::string_view> args) {
+void requireSoftwareStart(std::initializer_list<std::string_view> words) {
     FakeGraphicsSystem graphicsSystem;
     graphicsSystem.cpuGraphicsApis = {GraphicsApi::Vulkan};
-    const LauncherRun run{graphicsSystem, args};
+    const LauncherRun run{graphicsSystem, words};
     REQUIRE(run.err().empty());
     REQUIRE(graphicsSystem.record.triedCpuGraphicsApis ==
             std::vector<GraphicsApi>{GraphicsApi::Vulkan});
@@ -190,11 +190,11 @@ TEST_CASE("The --help option prints the usage, opens no window and exits with 0"
 }
 
 TEST_CASE("The --help option wins over a wrong option and over --version", "[options][help]") {
-    for (const auto args : {std::initializer_list<std::string_view>{"--bogus", "--help"},
-                            std::initializer_list<std::string_view>{"--version", "--help"},
-                            std::initializer_list<std::string_view>{"--graphics-api", "--help"}}) {
+    for (const auto words : {std::initializer_list<std::string_view>{"--bogus", "--help"},
+                             std::initializer_list<std::string_view>{"--version", "--help"},
+                             std::initializer_list<std::string_view>{"--graphics-api", "--help"}}) {
         FakeGraphicsSystem graphicsSystem;
-        const LauncherRun run{graphicsSystem, args};
+        const LauncherRun run{graphicsSystem, words};
         REQUIRE(run.out() == usageHere);
         REQUIRE(run.err().empty());
         REQUIRE(run.exitCode() == 0);
@@ -227,13 +227,13 @@ TEST_CASE("The --version option prints exactly the version line, opens no window
 }
 
 TEST_CASE("The --version option wins over wrong and repeated options", "[options][version]") {
-    for (const auto args :
+    for (const auto words :
          {std::initializer_list<std::string_view>{"--version", "--bogus"},
           std::initializer_list<std::string_view>{"--graphics-api", "foo", "--version"},
           std::initializer_list<std::string_view>{"--version", "--version"},
           std::initializer_list<std::string_view>{"--graphics-api", "--version"}}) {
         FakeGraphicsSystem graphicsSystem;
-        const LauncherRun run{graphicsSystem, args};
+        const LauncherRun run{graphicsSystem, words};
         REQUIRE(run.out() == versionLine());
         REQUIRE(run.err().empty());
         REQUIRE(graphicsSystem.record.steps.empty());
@@ -408,10 +408,10 @@ TEST_CASE("The --fullscreen option starts the game fullscreen, in any order with
 }
 
 TEST_CASE("Without --fullscreen the game starts in a window", "[options][fullscreen]") {
-    for (const auto args : {std::initializer_list<std::string_view>{},
-                            std::initializer_list<std::string_view>{"--graphics-api", "vulkan"}}) {
+    for (const auto words : {std::initializer_list<std::string_view>{},
+                             std::initializer_list<std::string_view>{"--graphics-api", "vulkan"}}) {
         FakeGraphicsSystem graphicsSystem;
-        const LauncherRun run{graphicsSystem, args};
+        const LauncherRun run{graphicsSystem, words};
         REQUIRE(graphicsSystem.record.windowSettings.windowMode == WindowMode::Windowed);
         REQUIRE(run.exitCode() == 0);
     }

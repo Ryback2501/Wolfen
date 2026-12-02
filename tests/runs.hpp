@@ -86,24 +86,25 @@ class LauncherRun final : public RunOutput {
     // Says that the words start with the program's name, as the operating system gives them.
     struct ProgramNameFirst {};
 
-    // args: the words after the program's name.
-    LauncherRun(FakeGraphicsSystem& graphicsSystem, std::initializer_list<std::string_view> args)
+    // words: what was typed after the program's name.
+    LauncherRun(FakeGraphicsSystem& graphicsSystem, std::initializer_list<std::string_view> words)
         : exitCode_{launcher(graphicsSystem, ownFolder_.emplace().path())
-                        .run(std::vector<std::string_view>{args})} {}
+                        .run(std::vector<std::string_view>{words})} {}
 
     // gameFolder: where the settings file is kept; nullopt when the system cannot say.
     LauncherRun(FakeGraphicsSystem& graphicsSystem,
                 const std::optional<std::filesystem::path>& gameFolder,
-                std::initializer_list<std::string_view> args)
-        : exitCode_{launcher(graphicsSystem, gameFolder).run(std::vector<std::string_view>{args})} {
-    }
+                std::initializer_list<std::string_view> words)
+        : exitCode_{
+              launcher(graphicsSystem, gameFolder).run(std::vector<std::string_view>{words})} {}
 
-    // words: the program's name and the words after it, for example {"wolfen", "--version"}.
+    // wordsWithProgramName: the program's name and the words after it, for example {"wolfen",
+    // "--version"}.
     LauncherRun(FakeGraphicsSystem& graphicsSystem, ProgramNameFirst /*tag*/,
-                std::initializer_list<std::string_view> words) {
+                std::initializer_list<std::string_view> wordsWithProgramName) {
         // main() receives non-const char* words, so the words are copied into strings this
         // constructor owns. The list points to them: argc pointers, then a null one.
-        std::vector<std::string> copies(words.begin(), words.end());
+        std::vector<std::string> copies(wordsWithProgramName.begin(), wordsWithProgramName.end());
         std::vector<char*> argv;
         argv.reserve(copies.size() + 1);
         for (std::string& copy : copies) {

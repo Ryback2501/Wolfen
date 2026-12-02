@@ -25,9 +25,9 @@ Launcher::Launcher(std::ostream& out, std::ostream& err, GraphicsSystem& graphic
     : out_{&out}, err_{&err}, graphicsSystem_{&graphicsSystem}, gameFolder_{std::move(gameFolder)} {
 }
 
-int Launcher::run(std::span<const std::string_view> args) {
+int Launcher::run(std::span<const std::string_view> words) {
     const std::vector<GraphicsApi> availableGraphicsApis = graphicsSystem_->availableGraphicsApis();
-    const CommandLine commandLine{args, availableGraphicsApis};
+    const CommandLine commandLine{words, availableGraphicsApis};
 
     switch (commandLine.action()) {
     case CommandLine::Action::Help:
@@ -91,11 +91,13 @@ int Launcher::run(int argc, char** argv) {
     // The game's entry point, so the one place that catches everything: an error nobody handled
     // would otherwise make the C++ runtime abort, maybe without closing the renderer and window.
     try {
-        // The start options, without the program's own name.
-        const std::span<char*> words{argv, static_cast<std::size_t>(argc)};
-        const std::vector<std::string_view> args(words.empty() ? words.end() : words.begin() + 1,
-                                                 words.end());
-        return run(args);
+        // The words after the program's own name.
+        const std::span<char*> wordsWithProgramName{argv, static_cast<std::size_t>(argc)};
+        const std::vector<std::string_view> words(wordsWithProgramName.empty()
+                                                      ? wordsWithProgramName.end()
+                                                      : wordsWithProgramName.begin() + 1,
+                                                  wordsWithProgramName.end());
+        return run(words);
     } catch (const std::exception& error) {
         reportUnexpectedError(error.what());
     } catch (...) {

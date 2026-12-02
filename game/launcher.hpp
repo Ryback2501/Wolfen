@@ -23,9 +23,8 @@ class Launcher {
     Launcher(std::ostream& out, std::ostream& err, engine::app::GraphicsSystem& graphicsSystem,
              std::optional<std::filesystem::path> gameFolder);
 
-    // Handles the given start options (without the program's name); returns the program's exit
-    // code.
-    int run(std::span<const std::string_view> args);
+    // Handles the words typed after the program's name; returns the program's exit code.
+    int run(std::span<const std::string_view> words);
     // The same, from the words exactly as the operating system gives them to main(): the
     // program's name first, then the start options. An error nobody else handled ends the game
     // here, with one line on stderr and exit code 1.

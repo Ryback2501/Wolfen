@@ -136,20 +136,20 @@ std::string availableGraphicsApiNames(std::span<const GraphicsApi> availableGrap
 
 // The software option is read first, because it changes how the graphics API option is read
 // wherever that comes. It can never be another option's value, as it starts with '-'.
-CommandLine::CommandLine(std::span<const std::string_view> args,
+CommandLine::CommandLine(std::span<const std::string_view> words,
                          std::span<const GraphicsApi> availableGraphicsApis)
-    : isSoftwareAsked_{contains(args, softwareRow.name)} {
+    : isSoftwareAsked_{contains(words, softwareRow.name)} {
     // Every word is read, and only the first error, reading left to right, is kept. The help
     // option, then the version option, win over everything else wherever they are.
     std::optional<Action> action;
     std::vector<Option> seenOptions;
     // Whether a value follows the word at `at`. A word starting with '-' is never a value: it is
     // read as an option of its own.
-    const auto valueFollows = [args](std::size_t at) {
-        return at + 1 < args.size() && !args[at + 1].starts_with('-');
+    const auto valueFollows = [words](std::size_t at) {
+        return at + 1 < words.size() && !words[at + 1].starts_with('-');
     };
-    for (std::size_t i = 0; i < args.size(); ++i) {
-        const std::string_view word = args[i];
+    for (std::size_t i = 0; i < words.size(); ++i) {
+        const std::string_view word = words[i];
         const OptionRow* row = firstRow(
             options, [word](const OptionRow& candidate) { return candidate.name == word; });
         if (row == nullptr) {
@@ -179,7 +179,7 @@ CommandLine::CommandLine(std::span<const std::string_view> args,
                      std::string{row->valueDescription});
                 continue;
             }
-            value = args[++i];
+            value = words[++i];
         }
 
         switch (row->option) {
