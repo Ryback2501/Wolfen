@@ -53,7 +53,7 @@ int Launcher::run(std::span<const std::string_view> args) {
     const std::optional<GraphicsApi> graphicsApi = commandLine.graphicsApi();
     Game game{*out_, *err_, *graphicsSystem_};
     const Game::Outcome outcome = commandLine.isSoftwareAsked()
-                                      ? game.runOnCpu(commandLine.windowMode(), screen)
+                                      ? game.runWithCpu(commandLine.windowMode(), screen)
                                       : game.run(graphicsApi, commandLine.windowMode(), screen);
     switch (outcome) {
     case Game::Outcome::Ended:

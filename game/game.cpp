@@ -31,7 +31,7 @@ namespace {
 constexpr Size windowSize{.width = 1280, .height = 720};
 constexpr Colour backgroundColour{.red = 0x64, .green = 0x95, .blue = 0xED, .alpha = 0xFF};
 
-// The graphics APIs that can draw with the CPU, in the order runOnCpu() tries them.
+// The graphics APIs that can draw with the CPU, in the order runWithCpu() tries them.
 constexpr std::array cpuGraphicsApis{GraphicsApi::Vulkan, GraphicsApi::Direct3D11,
                                      GraphicsApi::Direct3D12};
 
@@ -68,7 +68,7 @@ Game::Outcome Game::run(std::optional<GraphicsApi> graphicsApi, WindowMode windo
     return runWith(windowMode, screen, rendererStarts, Outcome::ChosenGraphicsApiFailed);
 }
 
-Game::Outcome Game::runOnCpu(WindowMode windowMode, const Screen& screen) {
+Game::Outcome Game::runWithCpu(WindowMode windowMode, const Screen& screen) {
     const std::vector<GraphicsApi> availableGraphicsApis = graphicsSystem_->availableGraphicsApis();
     std::vector<RendererStart> rendererStarts;
     for (const GraphicsApi graphicsApi : cpuGraphicsApis) {
