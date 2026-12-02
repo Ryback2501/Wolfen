@@ -204,15 +204,16 @@ TEST_CASE("The --help option wins over a wrong option and over --version", "[opt
 TEST_CASE("The usage lists only the graphics APIs available on this computer, in a fixed order",
           "[options][help]") {
     FakeGraphicsSystem graphicsSystem;
-    graphicsSystem.available = {GraphicsApi::OpenGL, GraphicsApi::Vulkan, GraphicsApi::Direct3D12};
+    graphicsSystem.availableGraphicsApisOnThisComputer = {GraphicsApi::OpenGL, GraphicsApi::Vulkan,
+                                                          GraphicsApi::Direct3D12};
     REQUIRE(LauncherRun{graphicsSystem, {"--help"}}.out() == usage("vulkan, opengl, d3d12"));
 
     FakeGraphicsSystem mac;
-    mac.available = {GraphicsApi::Metal};
+    mac.availableGraphicsApisOnThisComputer = {GraphicsApi::Metal};
     REQUIRE(LauncherRun{mac, {"--help"}}.out() == usage("metal"));
 
     FakeGraphicsSystem none;
-    none.available = {};
+    none.availableGraphicsApisOnThisComputer = {};
     REQUIRE(LauncherRun{none, {"--help"}}.out() == usage("(none)"));
 }
 
@@ -571,8 +572,8 @@ TEST_CASE(
     "Direct3D 11, Direct3D 12, each in a window of its own",
     "[software]") {
     FakeGraphicsSystem graphicsSystem;
-    graphicsSystem.available = {GraphicsApi::Direct3D12, GraphicsApi::OpenGL,
-                                GraphicsApi::Direct3D11, GraphicsApi::Vulkan};
+    graphicsSystem.availableGraphicsApisOnThisComputer = {
+        GraphicsApi::Direct3D12, GraphicsApi::OpenGL, GraphicsApi::Direct3D11, GraphicsApi::Vulkan};
     graphicsSystem.cpuGraphicsApis = {GraphicsApi::Direct3D12};
     const LauncherRun run{graphicsSystem, {"--software"}};
     REQUIRE(graphicsSystem.record.triedCpuGraphicsApis ==
@@ -591,7 +592,7 @@ TEST_CASE(
 
     // Only the graphics APIs available on this computer are tried.
     FakeGraphicsSystem windows;
-    windows.available = {GraphicsApi::OpenGL, GraphicsApi::Direct3D11};
+    windows.availableGraphicsApisOnThisComputer = {GraphicsApi::OpenGL, GraphicsApi::Direct3D11};
     windows.cpuGraphicsApis = {GraphicsApi::Direct3D11};
     const LauncherRun windowsRun{windows, {"--software"}};
     REQUIRE(windows.record.triedCpuGraphicsApis ==
@@ -648,12 +649,12 @@ TEST_CASE(
 TEST_CASE("When no graphics API can draw with the CPU: one message, no window left open, exit 1",
           "[software]") {
     FakeGraphicsSystem noneAvailable; // as on macOS: no graphics API that can draw with the CPU
-    noneAvailable.available = {GraphicsApi::OpenGL, GraphicsApi::Metal};
+    noneAvailable.availableGraphicsApisOnThisComputer = {GraphicsApi::OpenGL, GraphicsApi::Metal};
     requireNoCpuGraphicsApi(noneAvailable);
     REQUIRE(noneAvailable.record.triedCpuGraphicsApis.empty());
 
     FakeGraphicsSystem noneStarts; // as on Linux without a CPU Vulkan driver
-    noneStarts.available = {GraphicsApi::Vulkan, GraphicsApi::OpenGL};
+    noneStarts.availableGraphicsApisOnThisComputer = {GraphicsApi::Vulkan, GraphicsApi::OpenGL};
     requireNoCpuGraphicsApi(noneStarts);
     REQUIRE(noneStarts.record.triedCpuGraphicsApis ==
             std::vector<GraphicsApi>{GraphicsApi::Vulkan});

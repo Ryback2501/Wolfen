@@ -152,13 +152,13 @@ class FakeGraphicsSystem final : public engine::app::GraphicsSystem {
     engine::platform::Screen screen{.name = "Fake screen", .position = std::nullopt};
     std::optional<std::string> windowFailure;   // when set, openWindow() fails with it
     std::optional<std::string> rendererFailure; // when set, startRenderer() fails with it
-    std::vector<engine::render::GraphicsApi> available{engine::render::GraphicsApi::Vulkan,
-                                                       engine::render::GraphicsApi::OpenGL};
+    std::vector<engine::render::GraphicsApi> availableGraphicsApisOnThisComputer{
+        engine::render::GraphicsApi::Vulkan, engine::render::GraphicsApi::OpenGL};
     const std::ostringstream* watchedOutput{}; // when set, recorded when the window opens
     std::function<void()> duringFrame;         // when set, the renderer calls it at every frame
 
     [[nodiscard]] std::vector<engine::render::GraphicsApi> availableGraphicsApis() const override {
-        return available;
+        return availableGraphicsApisOnThisComputer;
     }
 
     std::unique_ptr<engine::platform::Window>
