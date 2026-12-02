@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <deque>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <sstream>
@@ -98,8 +99,15 @@ class FakeWindow final : public engine::platform::Window {
 // A renderer that draws nothing and records every frame.
 class FakeRenderer final : public engine::render::Renderer {
   public:
-    FakeRenderer(GraphicsRecord& record, std::string displayName, bool drawsWithCpu)
-        : record_{&record}, displayName_{std::move(displayName)}, drawsWithCpu_{drawsWithCpu} {}
+    // What the fake renderer reports, and what it does at every frame.
+    struct Behaviour {
+        std::string displayName;
+        bool drawsWithCpu{};
+        std::function<void()> duringFrame; // when set, called at every frame (a test may throw)
+    };
+
+    FakeRenderer(GraphicsRecord& record, Behaviour behaviour)
+        : record_{&record}, behaviour_{std::move(behaviour)} {}
     FakeRenderer(const FakeRenderer&) = delete;
     FakeRenderer& operator=(const FakeRenderer&) = delete;
     FakeRenderer(FakeRenderer&&) = delete;
@@ -109,22 +117,24 @@ class FakeRenderer final : public engine::render::Renderer {
     }
 
     [[nodiscard]] std::string_view displayName() const override {
-        return displayName_;
+        return behaviour_.displayName;
     }
     [[nodiscard]] bool drawsWithCpu() const override {
-        return drawsWithCpu_;
+        return behaviour_.drawsWithCpu;
     }
     void resize(engine::Size pixelSize) override {
         record_->resizedPixelSizes.push_back(pixelSize);
     }
     void drawFrame(engine::Colour backgroundColour) override {
         record_->frameColours.push_back(backgroundColour);
+        if (behaviour_.duringFrame) {
+            behaviour_.duringFrame();
+        }
     }
 
   private:
     GraphicsRecord* record_;
-    std::string displayName_;
-    bool drawsWithCpu_;
+    Behaviour behaviour_;
 };
 
 // A graphics system with no screen. Each test sets what it should do, then runs the game with it.
@@ -145,6 +155,7 @@ class FakeGraphicsSystem final : public engine::app::GraphicsSystem {
     std::vector<engine::render::GraphicsApi> available{engine::render::GraphicsApi::Vulkan,
                                                        engine::render::GraphicsApi::OpenGL};
     const std::ostringstream* watchedOutput{}; // when set, recorded when the window opens
+    std::function<void()> duringFrame;         // when set, the renderer calls it at every frame
 
     [[nodiscard]] std::vector<engine::render::GraphicsApi> availableGraphicsApis() const override {
         return available;
@@ -172,7 +183,10 @@ class FakeGraphicsSystem final : public engine::app::GraphicsSystem {
         if (rendererFailure) {
             throw engine::StartupError{*rendererFailure};
         }
-        return std::make_unique<FakeRenderer>(record, rendererDisplayName, rendererDrawsWithCpu);
+        return std::make_unique<FakeRenderer>(
+            record, FakeRenderer::Behaviour{.displayName = rendererDisplayName,
+                                            .drawsWithCpu = rendererDrawsWithCpu,
+                                            .duringFrame = duringFrame});
     }
 
     std::unique_ptr<engine::render::Renderer>
@@ -184,8 +198,12 @@ class FakeGraphicsSystem final : public engine::app::GraphicsSystem {
             throw engine::StartupError{"no CPU device"};
         }
         return std::make_unique<FakeRenderer>(
-            record, std::string{engine::render::GraphicsApiName::displayName(graphicsApi, "")},
-            true);
+            record,
+            FakeRenderer::Behaviour{
+                .displayName =
+                    std::string{engine::render::GraphicsApiName::displayName(graphicsApi, "")},
+                .drawsWithCpu = true,
+                .duringFrame = duringFrame});
     }
 };
 

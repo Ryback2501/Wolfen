@@ -4,6 +4,7 @@
 #include "game.hpp"
 
 #include <cstddef>
+#include <exception>
 #include <filesystem>
 #include <optional>
 #include <ostream>
@@ -87,11 +88,29 @@ void Launcher::saveScreen(const std::optional<SettingsFile>& settingsFile,
 }
 
 int Launcher::run(int argc, char** argv) {
-    // The start options, without the program's own name.
-    const std::span<char*> words{argv, static_cast<std::size_t>(argc)};
-    const std::vector<std::string_view> args(words.empty() ? words.end() : words.begin() + 1,
-                                             words.end());
-    return run(args);
+    // The game's entry point, so the one place that catches everything: an error nobody handled
+    // would otherwise make the C++ runtime abort, maybe without closing the renderer and window.
+    try {
+        // The start options, without the program's own name.
+        const std::span<char*> words{argv, static_cast<std::size_t>(argc)};
+        const std::vector<std::string_view> args(words.empty() ? words.end() : words.begin() + 1,
+                                                 words.end());
+        return run(args);
+    } catch (const std::exception& error) {
+        reportUnexpectedError(error.what());
+    } catch (...) {
+        reportUnexpectedError({});
+    }
+    return 1;
+}
+
+void Launcher::reportUnexpectedError(std::string_view text) const {
+    *err_ << "Wolfen stopped because of an unexpected error";
+    if (text.empty()) {
+        *err_ << ".\n";
+    } else {
+        *err_ << ": " << text << '\n';
+    }
 }
 
 } // namespace wolfen::game

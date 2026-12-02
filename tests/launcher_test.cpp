@@ -16,6 +16,7 @@
 #include <initializer_list>
 #include <optional>
 #include <ranges>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -31,6 +32,9 @@ using wolfen::tests::TempFolder;
 using wolfen::tests::versionLine;
 
 namespace {
+
+// An error that is not a standard exception, so it has no text.
+struct NotAStandardError {};
 
 // The usage text approved for #3, as changed by #4 (the --fullscreen line, and no keys), #8 (the
 // --software line) and #41 (the --graphics-api line), with the given list of available graphics
@@ -350,6 +354,41 @@ TEST_CASE(
     REQUIRE(graphicsSystem.record.steps.front() == "open window");
     REQUIRE_FALSE(graphicsSystem.record.requestedGraphicsApi.has_value());
     REQUIRE(run.exitCode() == 0);
+}
+
+TEST_CASE("An unexpected error while the game runs: one line on stderr, exit 1, the renderer "
+          "closed before the window, the settings file not written",
+          "[startup][main]") {
+    FakeGraphicsSystem graphicsSystem;
+    graphicsSystem.events = {{}}; // one empty batch, so the game draws a frame
+    graphicsSystem.duringFrame = [] { throw std::runtime_error{"the disk went away"}; };
+    const LauncherRun run{graphicsSystem, LauncherRun::ProgramNameFirst{}, {"wolfen"}};
+    REQUIRE(run.err() == "Wolfen stopped because of an unexpected error: the disk went away\n");
+    REQUIRE(run.exitCode() == 1);
+    REQUIRE(graphicsSystem.record.steps == std::vector<std::string>{"open window", "start renderer",
+                                                                    "close renderer",
+                                                                    "close window"});
+    REQUIRE_FALSE(run.ownFolder().hasFile("settings.ini"));
+}
+
+TEST_CASE("An unexpected error that is not a standard exception: the short line on stderr, exit 1",
+          "[startup][main]") {
+    FakeGraphicsSystem graphicsSystem;
+    graphicsSystem.events = {{}}; // one empty batch, so the game draws a frame
+    graphicsSystem.duringFrame = [] { throw NotAStandardError{}; };
+    const LauncherRun run{graphicsSystem, LauncherRun::ProgramNameFirst{}, {"wolfen"}};
+    REQUIRE(run.err() == "Wolfen stopped because of an unexpected error.\n");
+    REQUIRE(run.exitCode() == 1);
+}
+
+TEST_CASE("An unexpected error with an empty text: the short line on stderr, exit 1",
+          "[startup][main]") {
+    FakeGraphicsSystem graphicsSystem;
+    graphicsSystem.events = {{}}; // one empty batch, so the game draws a frame
+    graphicsSystem.duringFrame = [] { throw std::runtime_error{""}; };
+    const LauncherRun run{graphicsSystem, LauncherRun::ProgramNameFirst{}, {"wolfen"}};
+    REQUIRE(run.err() == "Wolfen stopped because of an unexpected error.\n");
+    REQUIRE(run.exitCode() == 1);
 }
 
 TEST_CASE("The usage lists --fullscreen right after --graphics-api, and mentions no keys",
