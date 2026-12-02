@@ -27,13 +27,16 @@ class Launcher {
     // code.
     int run(std::span<const std::string_view> args);
     // The same, from the words exactly as the operating system gives them to main(): the
-    // program's name first, then the start options.
+    // program's name first, then the start options. An error nobody else handled ends the game
+    // here, with one line on stderr and exit code 1.
     int run(int argc, char** argv);
 
   private:
     // Saves the screen the game was on after a normal quit, or prints why it could not.
     void saveScreen(const std::optional<SettingsFile>& settingsFile,
                     const engine::platform::Screen& screen) const;
+    // Prints the line for an error nobody expected, with its text when it has one.
+    void reportUnexpectedError(std::string_view text) const;
 
     std::ostream* out_;
     std::ostream* err_;
