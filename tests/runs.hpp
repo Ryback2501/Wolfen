@@ -13,6 +13,7 @@
 #include <initializer_list>
 #include <optional>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -115,6 +116,13 @@ class LauncherRun final : public RunOutput {
 
     [[nodiscard]] int exitCode() const {
         return exitCode_;
+    }
+    // The game's folder this run made for itself (a run that was given one has none).
+    [[nodiscard]] const TempFolder& ownFolder() const {
+        if (!ownFolder_) {
+            throw std::logic_error{"this run was given a game folder, so it made none of its own"};
+        }
+        return *ownFolder_;
     }
 
   private:
