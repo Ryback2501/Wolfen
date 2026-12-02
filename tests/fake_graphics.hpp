@@ -24,7 +24,7 @@ namespace wolfen::tests {
 // What happened to the fake window and renderer, for the tests to check. It outlives them.
 struct GraphicsRecord {
     std::vector<std::string> steps; // "open window", "start renderer", "close renderer", ...
-    engine::platform::Window::Settings windowSettings; // as asked for by the last openWindow()
+    engine::platform::Window::Request windowRequest; // as asked for by the last openWindow()
     std::vector<std::string> titles;
     std::vector<engine::Colour> frameColours;
     std::vector<engine::Size> resizedPixelSizes;
@@ -162,9 +162,9 @@ class FakeGraphicsSystem final : public engine::app::GraphicsSystem {
     }
 
     std::unique_ptr<engine::platform::Window>
-    openWindow(const engine::platform::Window::Settings& settings) override {
+    openWindow(const engine::platform::Window::Request& request) override {
         record.steps.emplace_back("open window");
-        record.windowSettings = settings;
+        record.windowRequest = request;
         if (watchedOutput != nullptr) {
             record.outputWhenWindowOpened = watchedOutput->str();
         }

@@ -74,7 +74,7 @@ void requireFullscreenStart(std::initializer_list<std::string_view> words,
     const LauncherRun run{graphicsSystem, words};
     REQUIRE(run.out() == versionLine());
     REQUIRE(run.err().empty());
-    REQUIRE(graphicsSystem.record.windowSettings.windowMode == WindowMode::Fullscreen);
+    REQUIRE(graphicsSystem.record.windowRequest.placement.windowMode == WindowMode::Fullscreen);
     REQUIRE(graphicsSystem.record.requestedGraphicsApi == graphicsApi);
     REQUIRE(run.exitCode() == 0);
 }
@@ -89,7 +89,7 @@ void requirePrimaryScreenThenSaved(const std::optional<std::string>& settingsTex
     FakeGraphicsSystem graphicsSystem;
     graphicsSystem.screen = {.name = "DP-1", .position = Point{.x = 0, .y = 0}};
     const LauncherRun run{graphicsSystem, folder.path(), {"--fullscreen"}};
-    REQUIRE(graphicsSystem.record.windowSettings.screen.name.empty());
+    REQUIRE(graphicsSystem.record.windowRequest.placement.screen.name.empty());
     REQUIRE(folder.text("settings.ini") == "screen=DP-1\nscreen_position=0,0\n");
     REQUIRE(run.err().empty());
     REQUIRE(run.exitCode() == 0);
@@ -116,7 +116,7 @@ void requireOpensOnSavedScreen(std::initializer_list<std::string_view> words) {
     folder.write("settings.ini", "screen=HDMI-2\nscreen_position=1920,0\n");
     FakeGraphicsSystem graphicsSystem;
     const LauncherRun run{graphicsSystem, folder.path(), words};
-    REQUIRE(graphicsSystem.record.windowSettings.screen ==
+    REQUIRE(graphicsSystem.record.windowRequest.placement.screen ==
             Screen{.name = "HDMI-2", .position = Point{.x = 1920, .y = 0}});
     REQUIRE(run.exitCode() == 0);
 }
@@ -413,7 +413,7 @@ TEST_CASE("Without --fullscreen the game starts in a window", "[options][fullscr
                              std::initializer_list<std::string_view>{"--graphics-api", "vulkan"}}) {
         FakeGraphicsSystem graphicsSystem;
         const LauncherRun run{graphicsSystem, words};
-        REQUIRE(graphicsSystem.record.windowSettings.windowMode == WindowMode::Windowed);
+        REQUIRE(graphicsSystem.record.windowRequest.placement.windowMode == WindowMode::Windowed);
         REQUIRE(run.exitCode() == 0);
     }
 }
@@ -422,7 +422,7 @@ TEST_CASE("In fullscreen, Esc quits with exit code 0", "[options][fullscreen]") 
     FakeGraphicsSystem graphicsSystem;
     graphicsSystem.events = {{}, {Window::Event::EscapePressed}};
     const LauncherRun run{graphicsSystem, {"--fullscreen"}};
-    REQUIRE(graphicsSystem.record.windowSettings.windowMode == WindowMode::Fullscreen);
+    REQUIRE(graphicsSystem.record.windowRequest.placement.windowMode == WindowMode::Fullscreen);
     REQUIRE(graphicsSystem.record.frameColours.size() == 1);
     REQUIRE(run.exitCode() == 0);
 }
@@ -466,7 +466,7 @@ TEST_CASE("A saved name with spaces around it, Windows line endings and another 
     folder.write("settings.ini", "screen=  HDMI-2  \r\nfoo=bar\r\n");
     FakeGraphicsSystem graphicsSystem;
     const LauncherRun run{graphicsSystem, folder.path(), {"--fullscreen"}};
-    REQUIRE(graphicsSystem.record.windowSettings.screen.name == "HDMI-2");
+    REQUIRE(graphicsSystem.record.windowRequest.placement.screen.name == "HDMI-2");
 }
 
 TEST_CASE("Fullscreen is not remembered: after quitting fullscreen, the next start opens a window "
@@ -481,8 +481,8 @@ TEST_CASE("Fullscreen is not remembered: after quitting fullscreen, the next sta
 
     FakeGraphicsSystem next;
     const LauncherRun nextRun{next, folder.path(), {}};
-    REQUIRE(next.record.windowSettings.windowMode == WindowMode::Windowed);
-    REQUIRE(next.record.windowSettings.screen == first.screen);
+    REQUIRE(next.record.windowRequest.placement.windowMode == WindowMode::Windowed);
+    REQUIRE(next.record.windowRequest.placement.screen == first.screen);
 }
 
 TEST_CASE("With --help, --version or a wrong option, no window opens and the settings file is "
@@ -530,7 +530,7 @@ TEST_CASE("When the game's folder is unknown: the primary screen, one warning li
           "[settings]") {
     FakeGraphicsSystem graphicsSystem;
     const LauncherRun run{graphicsSystem, std::nullopt, {"--fullscreen"}};
-    REQUIRE(graphicsSystem.record.windowSettings.screen.name.empty());
+    REQUIRE(graphicsSystem.record.windowRequest.placement.screen.name.empty());
     REQUIRE(run.out() == versionLine());
     REQUIRE(run.err() == "Warning: could not save settings: the game's folder is unknown\n");
     REQUIRE(run.exitCode() == 0);
@@ -617,7 +617,7 @@ TEST_CASE("The --software option combines with --fullscreen in any order",
     graphicsSystem.cpuGraphicsApis = {GraphicsApi::Vulkan};
     graphicsSystem.events = {{Window::Event::FullscreenKeyPressed}, {}};
     const LauncherRun run{graphicsSystem, {"--fullscreen", "--software"}};
-    REQUIRE(graphicsSystem.record.windowSettings.windowMode == WindowMode::Fullscreen);
+    REQUIRE(graphicsSystem.record.windowRequest.placement.windowMode == WindowMode::Fullscreen);
     REQUIRE(graphicsSystem.record.fullscreenSwitchCount == 1);
     REQUIRE(graphicsSystem.record.titles ==
             std::vector<std::string>{titleWith("Vulkan, software")});
@@ -688,7 +688,7 @@ TEST_CASE("With --software the saved screen is used, and saved again after a nor
     graphicsSystem.cpuGraphicsApis = {GraphicsApi::Vulkan};
     graphicsSystem.screen = {.name = "DP-1", .position = Point{.x = 0, .y = 0}};
     const LauncherRun run{graphicsSystem, folder.path(), {"--software"}};
-    REQUIRE(graphicsSystem.record.windowSettings.screen ==
+    REQUIRE(graphicsSystem.record.windowRequest.placement.screen ==
             Screen{.name = "HDMI-2", .position = Point{.x = 1920, .y = 0}});
     REQUIRE(folder.text("settings.ini") == "screen=DP-1\nscreen_position=0,0\n");
     REQUIRE(run.exitCode() == 0);

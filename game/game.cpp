@@ -95,11 +95,11 @@ Game::Outcome Game::runWith(WindowMode windowMode, const Screen& screen,
     try {
         for (const RendererStart& rendererStart : rendererStarts) {
             // Declared in this order so the renderer is destroyed before the window it draws into.
-            const auto window = graphicsSystem_->openWindow({.title = title,
-                                                             .windowedSize = windowSize,
-                                                             .isResizable = true,
-                                                             .windowMode = windowMode,
-                                                             .screen = screen});
+            const auto window = graphicsSystem_->openWindow(
+                {.title = title,
+                 .windowedSize = windowSize,
+                 .isResizable = true,
+                 .placement = {.windowMode = windowMode, .screen = screen}});
             const std::unique_ptr<Renderer> renderer = rendererStart(*window);
             if (!renderer) {
                 continue; // its window closes here, before the next try opens a new one

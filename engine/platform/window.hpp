@@ -15,17 +15,22 @@ namespace wolfen::engine::platform {
 // A window on the screen. The window is open for as long as the object lives.
 class Window {
   public:
-    // How a window is opened.
-    struct Settings {
-        std::string title;
-        Size windowedSize; // for Fullscreen, the size it gets when it first leaves fullscreen
-        bool isResizable{true};
+    // Where a window opens: as a normal window or covering its screen, and on which screen.
+    struct Placement {
         WindowMode windowMode{WindowMode::Windowed};
         // The screen to open on, centred there or covering it: the connected screen with this name
         // and position, or else the first one with this name; an empty name, or one no connected
         // screen has, means the primary screen. Where the system places windows itself (Linux under
         // Wayland), a window may open elsewhere, and nothing is reported.
         Screen screen;
+    };
+
+    // Everything the game asks for when it opens a window.
+    struct Request {
+        std::string title;
+        Size windowedSize; // for Fullscreen, the size it gets when it first leaves fullscreen
+        bool isResizable{true};
+        Placement placement;
     };
 
     // Something that happened to the window since the last poll.
@@ -63,7 +68,8 @@ class Window {
     virtual void setTitle(std::string_view title) = 0;
     // Goes from a window to fullscreen on the screen that holds the window's centre, or from
     // fullscreen back to a window with the size, position and maximized state it had before. A
-    // window that opened in fullscreen goes back to its settings' size, centred on its screen.
+    // window that opened in fullscreen goes back to its requested windowed size, centred on its
+    // screen.
     virtual void switchFullscreen() = 0;
     // The screen that holds the window's centre (in fullscreen, the screen it covers). Its name is
     // empty when the system gives that screen none.
