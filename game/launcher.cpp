@@ -5,6 +5,7 @@
 
 #include <cstddef>
 #include <exception>
+#include <expected>
 #include <filesystem>
 #include <optional>
 #include <ostream>
@@ -21,7 +22,7 @@ using engine::platform::Screen;
 using engine::render::GraphicsApi;
 
 Launcher::Launcher(std::ostream& out, std::ostream& err, GraphicsSystem& graphicsSystem,
-                   std::optional<std::filesystem::path> gameFolder)
+                   std::expected<std::filesystem::path, std::string> gameFolder)
     : out_{&out}, err_{&err}, graphicsSystem_{&graphicsSystem}, gameFolder_{std::move(gameFolder)} {
 }
 
