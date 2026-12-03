@@ -147,9 +147,16 @@ BgfxRenderer::start(const platform::Window& window, std::optional<GraphicsApi> g
         return std::unexpected{std::string{"no graphics API could start"}};
     }
 
-    // From here bgfx is running. The renderer owns it at once, so whatever happens below, its
-    // destructor shuts bgfx down before the window it draws into goes away.
-    auto renderer = std::make_unique<BgfxRenderer>(Key{});
+    // From here bgfx is running. The renderer owns it as soon as it exists, so whatever happens
+    // below, its destructor shuts bgfx down before the window it draws into goes away. Until then
+    // (if the renderer itself cannot be allocated), nothing else would shut bgfx down.
+    std::unique_ptr<BgfxRenderer> renderer;
+    try {
+        renderer = std::make_unique<BgfxRenderer>(Key{});
+    } catch (...) {
+        bgfx::shutdown();
+        throw;
+    }
     const bgfx::RendererType::Enum bgfxType = bgfx::getRendererType();
     renderer->displayName_ =
         GraphicsApiName::displayName(graphicsApiOf(bgfxType), bgfx::getRendererName(bgfxType));
