@@ -25,8 +25,9 @@ class SettingsFile {
     //   around each. It is unknown (nullopt) when the line is missing, empty or anything else.
     [[nodiscard]] engine::platform::Screen screen() const;
     // Writes the file again with the given screen, or says why it could not: "could not save
-    // settings to <the file's full path>", or "could not save settings: the game's folder is
-    // unknown".
+    // settings to <the file's full path>: <the system's reason>", or "could not save settings: the
+    // game's folder is unknown (<the system's reason>)". Each leaves out the reason when the
+    // system gave none.
     [[nodiscard]] std::expected<void, std::string>
     save(const engine::platform::Screen& screen) const;
 
