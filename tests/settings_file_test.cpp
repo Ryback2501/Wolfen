@@ -5,6 +5,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <expected>
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -16,9 +17,9 @@ using wolfen::tests::TempFolder;
 
 namespace {
 
-// The settings file in the given folder.
+// The settings file of a game whose folder is the given one.
 SettingsFile settingsIn(const TempFolder& folder) {
-    return SettingsFile{folder.path() / "settings.ini"};
+    return SettingsFile{folder.path()};
 }
 
 } // namespace
@@ -127,4 +128,14 @@ TEST_CASE("A settings.ini that is a folder: no saved screen, and saving fails wi
     const std::u8string pathText = (folder.path() / "settings.ini").u8string();
     REQUIRE(saved.error() ==
             "could not save settings to " + std::string(pathText.begin(), pathText.end()));
+}
+
+TEST_CASE("When the game's folder is unknown: no saved screen, and saving fails with the reason "
+          "that the folder is unknown",
+          "[settings]") {
+    const SettingsFile settingsFile{std::unexpected{std::string{"no base path"}}};
+    REQUIRE(settingsFile.screen() == Screen{});
+    const auto saved = settingsFile.save({.name = "HDMI-2", .position = Point{.x = 0, .y = 0}});
+    REQUIRE_FALSE(saved.has_value());
+    REQUIRE(saved.error() == "could not save settings: the game's folder is unknown");
 }
