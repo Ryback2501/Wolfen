@@ -13,7 +13,6 @@ using wolfen::game::SettingsFile;
 int main(int argc, char* argv[]) {
     SdlBgfxSystem graphicsSystem;
     const GameFolder gameFolder;
-    const SettingsFile settingsFile{gameFolder.path()};
-    Launcher launcher{std::cout, std::cerr, graphicsSystem, settingsFile};
+    Launcher launcher{std::cout, std::cerr, graphicsSystem, SettingsFile{gameFolder.path()}};
     return launcher.run(argc, argv);
 }

@@ -10,6 +10,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace wolfen::game {
@@ -19,8 +20,9 @@ using engine::platform::Screen;
 using engine::render::GraphicsApi;
 
 Launcher::Launcher(std::ostream& out, std::ostream& err, GraphicsSystem& graphicsSystem,
-                   const SettingsFile& settingsFile)
-    : out_{&out}, err_{&err}, graphicsSystem_{&graphicsSystem}, settingsFile_{&settingsFile} {}
+                   SettingsFile settingsFile)
+    : out_{&out}, err_{&err}, graphicsSystem_{&graphicsSystem},
+      settingsFile_{std::move(settingsFile)} {}
 
 int Launcher::run(std::span<const std::string_view> words) {
     const std::vector<GraphicsApi> availableGraphicsApis = graphicsSystem_->availableGraphicsApis();
@@ -41,7 +43,7 @@ int Launcher::run(std::span<const std::string_view> words) {
     }
 
     // Read only now, just before the window opens: the screen to open on.
-    const Screen screen = settingsFile_->screen();
+    const Screen screen = settingsFile_.screen();
 
     const std::optional<GraphicsApi> graphicsApi = commandLine.graphicsApi();
     Game game{*out_, *err_, *graphicsSystem_};
@@ -67,7 +69,7 @@ int Launcher::run(std::span<const std::string_view> words) {
 }
 
 void Launcher::saveScreen(const Screen& screen) const {
-    if (const auto saved = settingsFile_->save(screen); !saved) {
+    if (const auto saved = settingsFile_.save(screen); !saved) {
         *err_ << "Warning: " << saved.error() << '\n';
     }
 }

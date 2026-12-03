@@ -18,7 +18,7 @@ namespace wolfen::game {
 class Launcher {
   public:
     Launcher(std::ostream& out, std::ostream& err, engine::app::GraphicsSystem& graphicsSystem,
-             const SettingsFile& settingsFile);
+             SettingsFile settingsFile);
 
     // Handles the words typed after the program's name; returns the program's exit code.
     int run(std::span<const std::string_view> words);
@@ -36,7 +36,7 @@ class Launcher {
     std::ostream* out_;
     std::ostream* err_;
     engine::app::GraphicsSystem* graphicsSystem_;
-    const SettingsFile* settingsFile_;
+    SettingsFile settingsFile_;
 };
 
 } // namespace wolfen::game

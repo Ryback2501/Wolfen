@@ -18,6 +18,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace wolfen::tests {
@@ -131,12 +132,9 @@ class LauncherRun final : public RunOutput {
     }
 
   private:
-    // A launcher printing to this run's streams. It keeps a reference to the settings file, so each
-    // caller builds the settings file and runs the launcher in one statement: the settings file
-    // lives until the statement ends.
-    game::Launcher launcher(FakeGraphicsSystem& graphicsSystem,
-                            const game::SettingsFile& settingsFile) {
-        return game::Launcher{outStream(), errStream(), graphicsSystem, settingsFile};
+    // A launcher printing to this run's streams.
+    game::Launcher launcher(FakeGraphicsSystem& graphicsSystem, game::SettingsFile settingsFile) {
+        return game::Launcher{outStream(), errStream(), graphicsSystem, std::move(settingsFile)};
     }
 
     // The game's folder, made only for a run that is not given one. Declared first, so it can be
