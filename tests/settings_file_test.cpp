@@ -123,6 +123,8 @@ TEST_CASE("A settings.ini that is a folder: no saved screen, and saving fails wi
     const auto saved =
         settingsIn(folder).save({.name = "HDMI-2", .position = Point{.x = 0, .y = 0}});
     REQUIRE_FALSE(saved.has_value());
+    // The path's own characters (UTF-8), as the reason gives them on every system.
+    const std::u8string pathText = (folder.path() / "settings.ini").u8string();
     REQUIRE(saved.error() ==
-            "could not save settings to " + (folder.path() / "settings.ini").string());
+            "could not save settings to " + std::string(pathText.begin(), pathText.end()));
 }
