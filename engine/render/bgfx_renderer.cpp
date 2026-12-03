@@ -1,6 +1,5 @@
 #include "render/bgfx_renderer.hpp"
 
-#include "core/startup_error.hpp"
 #include "render/graphics_api_name.hpp"
 #include "render/graphics_api_table.hpp"
 
@@ -10,7 +9,10 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
+#include <memory>
 #include <span>
+#include <string>
 
 namespace wolfen::engine::render {
 
@@ -103,12 +105,14 @@ std::vector<GraphicsApi> BgfxRenderer::availableGraphicsApis() {
     return graphicsApis;
 }
 
-BgfxRenderer::BgfxRenderer(const platform::Window& window, std::optional<GraphicsApi> graphicsApi,
-                           Device device) {
+std::expected<std::unique_ptr<BgfxRenderer>, std::string>
+BgfxRenderer::start(const platform::Window& window, std::optional<GraphicsApi> graphicsApi,
+                    Device device) {
     const platform::Window::NativeHandles nativeHandles = window.nativeHandles();
     if (nativeHandles.windowHandle == nullptr) {
         // bgfx would quietly start with no window at all, so stop before touching it.
-        throw StartupError{"the window has no native window handle for the renderer"};
+        return std::unexpected{
+            std::string{"the window has no native window handle for the renderer"}};
     }
 
     // Calling renderFrame() before init() makes bgfx render on this thread, with no render
@@ -140,25 +144,29 @@ BgfxRenderer::BgfxRenderer(const platform::Window& window, std::optional<Graphic
     setSwapChainSize(init.swapChain, window.pixelSize());
     init.reset = resetFlags;
     if (!bgfx::init(init)) {
-        throw StartupError{"no graphics API could start"};
+        return std::unexpected{std::string{"no graphics API could start"}};
     }
 
-    // From here bgfx is running: if anything below fails, the destructor will not run, so shut
-    // bgfx down here before the window it draws into goes away.
+    // From here bgfx is running. The renderer owns it as soon as it exists, so whatever happens
+    // below, its destructor shuts bgfx down before the window it draws into goes away. Until then
+    // (if the renderer itself cannot be allocated), nothing else would shut bgfx down.
+    std::unique_ptr<BgfxRenderer> renderer;
     try {
-        const bgfx::RendererType::Enum bgfxType = bgfx::getRendererType();
-        displayName_ =
-            GraphicsApiName::displayName(graphicsApiOf(bgfxType), bgfx::getRendererName(bgfxType));
-        drawsWithCpu_ = deviceDrawsWithCpu(*bgfx::getCaps());
-        if (device == Device::Cpu && !drawsWithCpu_) {
-            // bgfx falls back to a graphics card when it finds no CPU device.
-            throw StartupError{"there is no CPU device for this graphics API"};
-        }
-        fitMainViewToWindow();
+        renderer = std::make_unique<BgfxRenderer>(Key{});
     } catch (...) {
         bgfx::shutdown();
         throw;
     }
+    const bgfx::RendererType::Enum bgfxType = bgfx::getRendererType();
+    renderer->displayName_ =
+        GraphicsApiName::displayName(graphicsApiOf(bgfxType), bgfx::getRendererName(bgfxType));
+    renderer->drawsWithCpu_ = deviceDrawsWithCpu(*bgfx::getCaps());
+    if (device == Device::Cpu && !renderer->drawsWithCpu_) {
+        // bgfx falls back to a graphics card when it finds no CPU device.
+        return std::unexpected{std::string{"there is no CPU device for this graphics API"}};
+    }
+    fitMainViewToWindow();
+    return renderer;
 }
 
 BgfxRenderer::~BgfxRenderer() {

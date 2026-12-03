@@ -5,6 +5,7 @@
 
 #include <cstddef>
 #include <exception>
+#include <expected>
 #include <filesystem>
 #include <optional>
 #include <ostream>
@@ -21,7 +22,7 @@ using engine::platform::Screen;
 using engine::render::GraphicsApi;
 
 Launcher::Launcher(std::ostream& out, std::ostream& err, GraphicsSystem& graphicsSystem,
-                   std::optional<std::filesystem::path> gameFolder)
+                   std::expected<std::filesystem::path, std::string> gameFolder)
     : out_{&out}, err_{&err}, graphicsSystem_{&graphicsSystem}, gameFolder_{std::move(gameFolder)} {
 }
 
@@ -79,11 +80,8 @@ void Launcher::saveScreen(const std::optional<SettingsFile>& settingsFile,
         *err_ << "Warning: could not save settings: the game's folder is unknown\n";
         return;
     }
-    if (!settingsFile->save(screen)) {
-        // The path's own characters (UTF-8), whatever the system's code page.
-        const std::u8string pathText = settingsFile->path().u8string();
-        *err_ << "Warning: could not save settings to "
-              << std::string(pathText.begin(), pathText.end()) << '\n';
+    if (const auto saved = settingsFile->save(screen); !saved) {
+        *err_ << "Warning: " << saved.error() << '\n';
     }
 }
 

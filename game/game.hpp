@@ -7,6 +7,7 @@
 #include "platform/window_mode.hpp"
 
 #include <cstdint>
+#include <expected>
 #include <functional>
 #include <iosfwd>
 #include <memory>
@@ -54,9 +55,10 @@ class Game {
     [[nodiscard]] const engine::platform::Screen& screenAtQuit() const;
 
   private:
-    // Starts a renderer for the window; null when the renderer asked for cannot start.
+    // Starts a renderer for the window, or says why the renderer asked for cannot start.
     using RendererStart =
-        std::function<std::unique_ptr<engine::render::Renderer>(engine::platform::Window&)>;
+        std::function<std::expected<std::unique_ptr<engine::render::Renderer>, std::string>(
+            engine::platform::Window&)>;
 
     // Prints the start line, then tries each way to start a renderer in turn, each in a window of
     // its own: a window whose renderer does not start closes before the next try, so no graphics

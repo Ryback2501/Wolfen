@@ -5,10 +5,12 @@
 #include "platform/screen.hpp"
 #include "settings_file.hpp"
 
+#include <expected>
 #include <filesystem>
 #include <iosfwd>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 
 namespace wolfen::game {
@@ -18,10 +20,10 @@ namespace wolfen::game {
 // screen saved in the settings file, and a normal quit saves the screen it was on.
 class Launcher {
   public:
-    // gameFolder: the folder that holds the game's executable, where the settings file is kept;
-    // nullopt when the system cannot say where it is.
+    // gameFolder: the folder that holds the game's executable, where the settings file is kept; or
+    // the system's reason when it cannot say where it is.
     Launcher(std::ostream& out, std::ostream& err, engine::app::GraphicsSystem& graphicsSystem,
-             std::optional<std::filesystem::path> gameFolder);
+             std::expected<std::filesystem::path, std::string> gameFolder);
 
     // Handles the words typed after the program's name; returns the program's exit code.
     int run(std::span<const std::string_view> words);
@@ -40,7 +42,7 @@ class Launcher {
     std::ostream* out_;
     std::ostream* err_;
     engine::app::GraphicsSystem* graphicsSystem_;
-    std::optional<std::filesystem::path> gameFolder_;
+    std::expected<std::filesystem::path, std::string> gameFolder_;
 };
 
 } // namespace wolfen::game

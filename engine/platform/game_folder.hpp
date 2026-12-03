@@ -1,8 +1,9 @@
 #ifndef WOLFEN_ENGINE_PLATFORM_GAME_FOLDER_HPP
 #define WOLFEN_ENGINE_PLATFORM_GAME_FOLDER_HPP
 
+#include <expected>
 #include <filesystem>
-#include <optional>
+#include <string>
 
 namespace wolfen::engine::platform {
 
@@ -13,11 +14,11 @@ class GameFolder {
   public:
     GameFolder();
 
-    // The folder's full path; nullopt when the system cannot say where it is.
-    [[nodiscard]] const std::optional<std::filesystem::path>& path() const;
+    // The folder's full path, or the system's reason when it cannot say where it is.
+    [[nodiscard]] const std::expected<std::filesystem::path, std::string>& path() const;
 
   private:
-    std::optional<std::filesystem::path> path_;
+    std::expected<std::filesystem::path, std::string> path_;
 };
 
 } // namespace wolfen::engine::platform

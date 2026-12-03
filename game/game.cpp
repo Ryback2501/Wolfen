@@ -11,6 +11,7 @@
 #include <ostream>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace wolfen::game {
@@ -54,18 +55,16 @@ const Screen& Game::screenAtQuit() const {
 
 Game::Outcome Game::run(std::optional<GraphicsApi> graphicsApi, WindowMode windowMode,
                         const Screen& screen) {
-    const std::array<RendererStart, 1> rendererStarts{
-        [this, graphicsApi](Window& window) -> std::unique_ptr<Renderer> {
-            try {
-                return graphicsSystem_->startRenderer(window, graphicsApi);
-            } catch (const StartupError&) {
-                if (!graphicsApi) {
-                    throw; // the best graphics API for this computer: the game could not start
-                }
-                return nullptr;
-            }
-        }};
-    return runWith(windowMode, screen, rendererStarts, Outcome::ChosenGraphicsApiFailed);
+    const std::array<RendererStart, 1> rendererStarts{[this, graphicsApi](Window& window) {
+        auto renderer = graphicsSystem_->startRenderer(window, graphicsApi);
+        if (!renderer && !graphicsApi) {
+            // The best graphics API for this computer failed: the game cannot start.
+            *err_ << "Wolfen could not start: " << renderer.error() << '\n';
+        }
+        return renderer;
+    }};
+    return runWith(windowMode, screen, rendererStarts,
+                   graphicsApi ? Outcome::ChosenGraphicsApiFailed : Outcome::CouldNotStart);
 }
 
 Game::Outcome Game::runWithCpu(WindowMode windowMode, const Screen& screen) {
@@ -75,14 +74,10 @@ Game::Outcome Game::runWithCpu(WindowMode windowMode, const Screen& screen) {
         if (std::ranges::find(availableGraphicsApis, graphicsApi) == availableGraphicsApis.end()) {
             continue;
         }
-        rendererStarts.emplace_back(
-            [this, graphicsApi](Window& window) -> std::unique_ptr<Renderer> {
-                try {
-                    return graphicsSystem_->startCpuRenderer(window, graphicsApi);
-                } catch (const StartupError&) {
-                    return nullptr; // no CPU device for this one: the next one is tried
-                }
-            });
+        // When this one has no CPU device, the next one is tried.
+        rendererStarts.emplace_back([this, graphicsApi](Window& window) {
+            return graphicsSystem_->startCpuRenderer(window, graphicsApi);
+        });
     }
     return runWith(windowMode, screen, rendererStarts, Outcome::NoCpuGraphicsApi);
 }
@@ -100,10 +95,11 @@ Game::Outcome Game::runWith(WindowMode windowMode, const Screen& screen,
                  .windowedSize = windowSize,
                  .isResizable = true,
                  .placement = {.windowMode = windowMode, .screen = screen}});
-            const std::unique_ptr<Renderer> renderer = rendererStart(*window);
-            if (!renderer) {
+            auto startedRenderer = rendererStart(*window);
+            if (!startedRenderer) {
                 continue; // its window closes here, before the next try opens a new one
             }
+            const std::unique_ptr<Renderer> renderer = std::move(*startedRenderer);
             const std::string_view softwareSuffix = renderer->drawsWithCpu() ? ", software" : "";
             window->setTitle(title + " (" + std::string{renderer->displayName()} +
                              std::string{softwareSuffix} + ")");

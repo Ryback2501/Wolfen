@@ -114,9 +114,17 @@ TEST_CASE("A missing, empty or broken position: the screen is found by its name 
     }
 }
 
-TEST_CASE("A settings.ini that is a folder: no saved screen, and saving fails", "[settings]") {
+TEST_CASE("A settings.ini that is a folder: no saved screen, and saving fails with its path in "
+          "the reason",
+          "[settings]") {
     const TempFolder folder;
     std::filesystem::create_directory(folder.path() / "settings.ini");
     REQUIRE(settingsIn(folder).screen().name.empty());
-    REQUIRE_FALSE(settingsIn(folder).save({.name = "HDMI-2", .position = Point{.x = 0, .y = 0}}));
+    const auto saved =
+        settingsIn(folder).save({.name = "HDMI-2", .position = Point{.x = 0, .y = 0}});
+    REQUIRE_FALSE(saved.has_value());
+    // The path's own characters (UTF-8), as the reason gives them on every system.
+    const std::u8string pathText = (folder.path() / "settings.ini").u8string();
+    REQUIRE(saved.error() ==
+            "could not save settings to " + std::string(pathText.begin(), pathText.end()));
 }

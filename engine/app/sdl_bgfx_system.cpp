@@ -14,16 +14,15 @@ std::vector<render::GraphicsApi> SdlBgfxSystem::availableGraphicsApis() const {
     return render::BgfxRenderer::availableGraphicsApis();
 }
 
-std::unique_ptr<render::Renderer>
+std::expected<std::unique_ptr<render::Renderer>, std::string>
 SdlBgfxSystem::startRenderer(platform::Window& window,
                              std::optional<render::GraphicsApi> graphicsApi) {
-    return std::make_unique<render::BgfxRenderer>(window, graphicsApi);
+    return render::BgfxRenderer::start(window, graphicsApi);
 }
 
-std::unique_ptr<render::Renderer> SdlBgfxSystem::startCpuRenderer(platform::Window& window,
-                                                                  render::GraphicsApi graphicsApi) {
-    return std::make_unique<render::BgfxRenderer>(window, graphicsApi,
-                                                  render::BgfxRenderer::Device::Cpu);
+std::expected<std::unique_ptr<render::Renderer>, std::string>
+SdlBgfxSystem::startCpuRenderer(platform::Window& window, render::GraphicsApi graphicsApi) {
+    return render::BgfxRenderer::start(window, graphicsApi, render::BgfxRenderer::Device::Cpu);
 }
 
 } // namespace wolfen::engine::app

@@ -5,8 +5,10 @@
 #include "render/graphics_api.hpp"
 #include "render/renderer.hpp"
 
+#include <expected>
 #include <memory>
 #include <optional>
+#include <string>
 #include <vector>
 
 namespace wolfen::engine::app {
@@ -29,15 +31,15 @@ class GraphicsSystem {
     // GraphicsApi::Other). Needs no window.
     [[nodiscard]] virtual std::vector<render::GraphicsApi> availableGraphicsApis() const = 0;
     // Starts a renderer on the given graphics API and no other one, or on the best one for this
-    // computer (falling back to another if it fails) when none is given. Throws StartupError when
-    // it cannot start. The renderer must be destroyed before the window it draws into.
-    virtual std::unique_ptr<render::Renderer>
+    // computer (falling back to another if it fails) when none is given. Returns the renderer, or
+    // why it could not start. The renderer must be destroyed before the window it draws into.
+    virtual std::expected<std::unique_ptr<render::Renderer>, std::string>
     startRenderer(platform::Window& window, std::optional<render::GraphicsApi> graphicsApi) = 0;
     // Starts a renderer on the given graphics API, on a CPU device (a software rasterizer) and
-    // nowhere else. Throws StartupError when it cannot, including when it would start on a graphics
-    // card instead.
-    virtual std::unique_ptr<render::Renderer> startCpuRenderer(platform::Window& window,
-                                                               render::GraphicsApi graphicsApi) = 0;
+    // nowhere else. Returns the renderer, or why it could not start, including when it would start
+    // on a graphics card instead.
+    virtual std::expected<std::unique_ptr<render::Renderer>, std::string>
+    startCpuRenderer(platform::Window& window, render::GraphicsApi graphicsApi) = 0;
 };
 
 } // namespace wolfen::engine::app

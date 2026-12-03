@@ -21,7 +21,9 @@ TEST_CASE("The renderer refuses a window without a native handle, before startin
     GraphicsRecord record;
     const FakeWindow window{
         record, {}, Size{.width = 1280, .height = 720}, Size{.width = 1280, .height = 720}};
-    REQUIRE_THROWS_WITH(BgfxRenderer{window}, ContainsSubstring("no native window handle"));
+    const auto renderer = BgfxRenderer::start(window);
+    REQUIRE_FALSE(renderer.has_value());
+    REQUIRE_THAT(renderer.error(), ContainsSubstring("no native window handle"));
 }
 
 TEST_CASE("Outside Windows, Direct3D is never reported as available", "[renderer]") {

@@ -4,6 +4,7 @@
 
 #include <charconv>
 #include <cstddef>
+#include <expected>
 #include <fstream>
 #include <iterator>
 #include <optional>
@@ -72,10 +73,6 @@ std::string_view valueAfter(std::string_view key, std::string_view line) {
 
 SettingsFile::SettingsFile(std::filesystem::path path) : path_{std::move(path)} {}
 
-const std::filesystem::path& SettingsFile::path() const {
-    return path_;
-}
-
 Screen SettingsFile::screen() const {
     // A file that is missing or cannot be read gives no lines. For each key, the first line counts.
     std::ifstream file{path_};
@@ -95,7 +92,7 @@ Screen SettingsFile::screen() const {
     return screen;
 }
 
-bool SettingsFile::save(const Screen& screen) const {
+std::expected<void, std::string> SettingsFile::save(const Screen& screen) const {
     std::ofstream file{path_}; // replaces what was there
     file << screenNameKey << screen.name << '\n' << screenPositionKey;
     if (screen.position) {
@@ -103,7 +100,13 @@ bool SettingsFile::save(const Screen& screen) const {
     }
     file << '\n';
     file.close();
-    return !file.fail();
+    if (file.fail()) {
+        // The path's own characters (UTF-8), whatever the system's code page.
+        const std::u8string pathText = path_.u8string();
+        return std::unexpected{"could not save settings to " +
+                               std::string(pathText.begin(), pathText.end())};
+    }
+    return {};
 }
 
 } // namespace wolfen::game
