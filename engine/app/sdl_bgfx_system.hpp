@@ -10,11 +10,11 @@ class SdlBgfxSystem final : public GraphicsSystem {
   public:
     std::unique_ptr<platform::Window> openWindow(const platform::Window::Request& request) override;
     [[nodiscard]] std::vector<render::GraphicsApi> availableGraphicsApis() const override;
-    std::unique_ptr<render::Renderer>
+    std::expected<std::unique_ptr<render::Renderer>, std::string>
     startRenderer(platform::Window& window,
                   std::optional<render::GraphicsApi> graphicsApi) override;
-    std::unique_ptr<render::Renderer> startCpuRenderer(platform::Window& window,
-                                                       render::GraphicsApi graphicsApi) override;
+    std::expected<std::unique_ptr<render::Renderer>, std::string>
+    startCpuRenderer(platform::Window& window, render::GraphicsApi graphicsApi) override;
 };
 
 } // namespace wolfen::engine::app

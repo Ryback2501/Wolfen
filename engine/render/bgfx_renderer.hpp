@@ -6,6 +6,8 @@
 #include "render/renderer.hpp"
 
 #include <cstdint>
+#include <expected>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -15,6 +17,13 @@ namespace wolfen::engine::render {
 // A renderer built on bgfx, drawing into one window on the calling thread. bgfx is a single
 // global system, so only one BgfxRenderer may exist at a time.
 class BgfxRenderer final : public Renderer {
+    // The passkey: only BgfxRenderer can make a Key, so only start() can call the constructor,
+    // while std::make_unique can still call it on start()'s behalf.
+    class Key {
+        Key() = default;
+        friend class BgfxRenderer;
+    };
+
   public:
     // Which device a renderer draws on.
     enum class Device : std::uint8_t {
@@ -28,10 +37,14 @@ class BgfxRenderer final : public Renderer {
 
     // Starts on the given graphics API and no other one; without one, lets bgfx pick the best one
     // for this computer, falling back to another if it fails. On Device::Cpu, a start on
-    // anything but a CPU device counts as failed. Throws StartupError when it cannot start.
-    explicit BgfxRenderer(const platform::Window& window,
-                          std::optional<GraphicsApi> graphicsApi = std::nullopt,
-                          Device device = Device::Best);
+    // anything but a CPU device counts as failed. Returns the renderer, or why it could not start.
+    [[nodiscard]] static std::expected<std::unique_ptr<BgfxRenderer>, std::string>
+    start(const platform::Window& window, std::optional<GraphicsApi> graphicsApi = std::nullopt,
+          Device device = Device::Best);
+
+    // Only start() can call it (see Key), once bgfx is running. From then on the renderer owns
+    // bgfx: its destructor shuts bgfx down.
+    explicit BgfxRenderer(Key /*key*/) noexcept {}
     BgfxRenderer(const BgfxRenderer&) = delete;
     BgfxRenderer& operator=(const BgfxRenderer&) = delete;
     BgfxRenderer(BgfxRenderer&&) = delete;
