@@ -1,7 +1,9 @@
 #include "settings_file.hpp"
 
 #include "core/point.hpp"
+#include "settings_save_error.hpp"
 
+#include <cerrno>
 #include <charconv>
 #include <cstddef>
 #include <expected>
@@ -72,6 +74,23 @@ std::string_view valueAfter(std::string_view key, std::string_view line) {
     return withoutSpacesAtTheEnds(line.substr(key.size()));
 }
 
+// Why the settings cannot be saved when the game's folder is unknown, with the system's reason in
+// parentheses when it gave one.
+std::string unknownFolderError(const std::string& reason) {
+    std::string error = "could not save settings: the game's folder is unknown";
+    if (!reason.empty()) {
+        error += " (" + reason + ")";
+    }
+    return error;
+}
+
+// The system's reason for the file operation that just failed; empty (no error) when it gave none.
+// The standard does not promise that file streams set errno, but the standard libraries of GCC,
+// Apple and Visual Studio leave the failed system call's errno there.
+std::error_code systemReason() {
+    return {errno, std::generic_category()};
+}
+
 // The settings file's full path in the game's folder, or the reason the folder is unknown.
 std::expected<std::filesystem::path, std::string>
 settingsFilePath(const std::expected<std::filesystem::path, std::string>& gameFolder) {
@@ -110,21 +129,22 @@ Screen SettingsFile::screen() const {
 
 std::expected<void, std::string> SettingsFile::save(const Screen& screen) const {
     if (!path_) {
-        return std::unexpected{
-            std::string{"could not save settings: the game's folder is unknown"}};
+        return std::unexpected{unknownFolderError(path_.error())};
     }
+    errno = 0;
     std::ofstream file{*path_}; // replaces what was there
+    if (!file.is_open()) {
+        return std::unexpected{settingsSaveError(*path_, systemReason())};
+    }
     file << screenNameKey << screen.name << '\n' << screenPositionKey;
     if (screen.position) {
         file << screen.position->x << ',' << screen.position->y;
     }
     file << '\n';
-    file.close();
+    errno = 0;
+    file.close(); // the lines reach the file here, so a failed write shows here too
     if (file.fail()) {
-        // The path's own characters (UTF-8), whatever the system's code page.
-        const std::u8string pathText = path_->u8string();
-        return std::unexpected{"could not save settings to " +
-                               std::string(pathText.begin(), pathText.end())};
+        return std::unexpected{settingsSaveError(*path_, systemReason())};
     }
     return {};
 }

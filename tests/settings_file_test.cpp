@@ -1,4 +1,5 @@
 #include "core/point.hpp"
+#include "path_text.hpp"
 #include "platform/screen.hpp"
 #include "settings_file.hpp"
 #include "temp_folder.hpp"
@@ -13,6 +14,7 @@
 using wolfen::engine::Point;
 using wolfen::engine::platform::Screen;
 using wolfen::game::SettingsFile;
+using wolfen::tests::pathText;
 using wolfen::tests::TempFolder;
 
 namespace {
@@ -115,8 +117,8 @@ TEST_CASE("A missing, empty or broken position: the screen is found by its name 
     }
 }
 
-TEST_CASE("A settings.ini that is a folder: no saved screen, and saving fails with its path in "
-          "the reason",
+TEST_CASE("A settings.ini that is a folder: no saved screen, and saving fails with its path and "
+          "the system's reason",
           "[settings]") {
     const TempFolder folder;
     std::filesystem::create_directory(folder.path() / "settings.ini");
@@ -124,17 +126,29 @@ TEST_CASE("A settings.ini that is a folder: no saved screen, and saving fails wi
     const auto saved =
         settingsIn(folder).save({.name = "HDMI-2", .position = Point{.x = 0, .y = 0}});
     REQUIRE_FALSE(saved.has_value());
-    // The path's own characters (UTF-8), as the reason gives them on every system.
-    const std::u8string pathText = (folder.path() / "settings.ini").u8string();
-    REQUIRE(saved.error() ==
-            "could not save settings to " + std::string(pathText.begin(), pathText.end()));
+    // The system's words differ ("Is a directory" on Linux and macOS), so only their presence is
+    // checked.
+    const std::string pathPart =
+        "could not save settings to " + pathText(folder.path() / "settings.ini") + ": ";
+    REQUIRE(saved.error().starts_with(pathPart));
+    REQUIRE(saved.error().size() > pathPart.size());
 }
 
-TEST_CASE("When the game's folder is unknown: no saved screen, and saving fails with the reason "
-          "that the folder is unknown",
+TEST_CASE("When the game's folder is unknown: no saved screen, and saving fails saying so, with "
+          "the system's reason in parentheses",
           "[settings]") {
     const SettingsFile settingsFile{std::unexpected{std::string{"no base path"}}};
     REQUIRE(settingsFile.screen() == Screen{});
+    const auto saved = settingsFile.save({.name = "HDMI-2", .position = Point{.x = 0, .y = 0}});
+    REQUIRE_FALSE(saved.has_value());
+    REQUIRE(saved.error() ==
+            "could not save settings: the game's folder is unknown (no base path)");
+}
+
+TEST_CASE("When the game's folder is unknown and the system gives no reason: the error is exactly "
+          "as before",
+          "[settings]") {
+    const SettingsFile settingsFile{std::unexpected{std::string{}}};
     const auto saved = settingsFile.save({.name = "HDMI-2", .position = Point{.x = 0, .y = 0}});
     REQUIRE_FALSE(saved.has_value());
     REQUIRE(saved.error() == "could not save settings: the game's folder is unknown");
