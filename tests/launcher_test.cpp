@@ -1,6 +1,7 @@
 #include "core/point.hpp"
 #include "fake_graphics.hpp"
 #include "launcher.hpp"
+#include "path_text.hpp"
 #include "platform/screen.hpp"
 #include "platform/window.hpp"
 #include "platform/window_mode.hpp"
@@ -29,6 +30,7 @@ using wolfen::engine::platform::WindowMode;
 using wolfen::engine::render::GraphicsApi;
 using wolfen::tests::FakeGraphicsSystem;
 using wolfen::tests::LauncherRun;
+using wolfen::tests::pathText;
 using wolfen::tests::TempFolder;
 using wolfen::tests::versionLine;
 
@@ -515,25 +517,43 @@ TEST_CASE("A start that fails never writes the settings file", "[settings][start
     REQUIRE_FALSE(noFile.hasFile("settings.ini"));
 }
 
-TEST_CASE("When the settings file cannot be written: one warning line with its full path, exit 0",
+TEST_CASE("When the settings file cannot be written: one warning line with its full path and the "
+          "system's reason, exit 0",
           "[settings]") {
     const TempFolder folder;
     std::filesystem::create_directory(folder.path() / "settings.ini");
     FakeGraphicsSystem graphicsSystem;
     const LauncherRun run{graphicsSystem, folder.path(), {}};
     REQUIRE(run.out() == versionLine());
-    REQUIRE(run.err() == "Warning: could not save settings to " +
-                             (folder.path() / "settings.ini").string() + "\n");
+    // The system's words differ ("Is a directory" on Linux and macOS), so only their presence is
+    // checked, on one line.
+    const std::string pathPart =
+        "Warning: could not save settings to " + pathText(folder.path() / "settings.ini") + ": ";
+    REQUIRE(run.err().starts_with(pathPart));
+    REQUIRE(run.err().size() > pathPart.size() + 1);
+    REQUIRE(run.err().find('\n') == run.err().size() - 1);
     REQUIRE(run.exitCode() == 0);
 }
 
-TEST_CASE("When the game's folder is unknown: the primary screen, one warning line on quit, exit 0",
+TEST_CASE("When the game's folder is unknown: the primary screen, one warning line on quit with "
+          "the system's reason, exit 0",
           "[settings]") {
     FakeGraphicsSystem graphicsSystem;
     const LauncherRun run{
         graphicsSystem, std::unexpected{std::string{"no base path"}}, {"--fullscreen"}};
     REQUIRE(graphicsSystem.record.windowRequest.placement.screen.name.empty());
     REQUIRE(run.out() == versionLine());
+    REQUIRE(run.err() ==
+            "Warning: could not save settings: the game's folder is unknown (no base path)\n");
+    REQUIRE(run.exitCode() == 0);
+}
+
+TEST_CASE(
+    "When the game's folder is unknown and the system gives no reason: the warning is exactly "
+    "as before",
+    "[settings]") {
+    FakeGraphicsSystem graphicsSystem;
+    const LauncherRun run{graphicsSystem, std::unexpected{std::string{}}, {}};
     REQUIRE(run.err() == "Warning: could not save settings: the game's folder is unknown\n");
     REQUIRE(run.exitCode() == 0);
 }
