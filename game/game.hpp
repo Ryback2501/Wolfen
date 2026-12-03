@@ -46,8 +46,8 @@ class Game {
     // Vulkan, Direct3D 11, Direct3D 12 and among those this computer supports, that starts on a
     // CPU device. Each try has a window of its own. Ends with NoCpuGraphicsApi, no window left
     // open, when none does.
-    Outcome runOnCpu(engine::platform::WindowMode windowMode,
-                     const engine::platform::Screen& screen);
+    Outcome runWithCpu(engine::platform::WindowMode windowMode,
+                       const engine::platform::Screen& screen);
 
     // The screen the window was on when the player quit (its name is empty when the system gives
     // it none). Only meaningful after a run that ended with Outcome::Ended.

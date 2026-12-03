@@ -24,7 +24,7 @@ namespace wolfen::tests {
 // What happened to the fake window and renderer, for the tests to check. It outlives them.
 struct GraphicsRecord {
     std::vector<std::string> steps; // "open window", "start renderer", "close renderer", ...
-    engine::platform::Window::Settings windowSettings; // as asked for by the last openWindow()
+    engine::platform::Window::Request windowRequest; // as asked for by the last openWindow()
     std::vector<std::string> titles;
     std::vector<engine::Colour> frameColours;
     std::vector<engine::Size> resizedPixelSizes;
@@ -152,19 +152,19 @@ class FakeGraphicsSystem final : public engine::app::GraphicsSystem {
     engine::platform::Screen screen{.name = "Fake screen", .position = std::nullopt};
     std::optional<std::string> windowFailure;   // when set, openWindow() fails with it
     std::optional<std::string> rendererFailure; // when set, startRenderer() fails with it
-    std::vector<engine::render::GraphicsApi> available{engine::render::GraphicsApi::Vulkan,
-                                                       engine::render::GraphicsApi::OpenGL};
+    std::vector<engine::render::GraphicsApi> availableGraphicsApisOnThisComputer{
+        engine::render::GraphicsApi::Vulkan, engine::render::GraphicsApi::OpenGL};
     const std::ostringstream* watchedOutput{}; // when set, recorded when the window opens
     std::function<void()> duringFrame;         // when set, the renderer calls it at every frame
 
     [[nodiscard]] std::vector<engine::render::GraphicsApi> availableGraphicsApis() const override {
-        return available;
+        return availableGraphicsApisOnThisComputer;
     }
 
     std::unique_ptr<engine::platform::Window>
-    openWindow(const engine::platform::Window::Settings& settings) override {
+    openWindow(const engine::platform::Window::Request& request) override {
         record.steps.emplace_back("open window");
-        record.windowSettings = settings;
+        record.windowRequest = request;
         if (watchedOutput != nullptr) {
             record.outputWhenWindowOpened = watchedOutput->str();
         }

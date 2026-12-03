@@ -18,9 +18,9 @@ class CommandLine {
     // What the game should do with these options.
     enum class Action : std::uint8_t { Run, Help, Version, Error };
 
-    // args: the words after the program's name. availableGraphicsApis: the graphics APIs this
-    // computer supports.
-    CommandLine(std::span<const std::string_view> args,
+    // words: what the player typed after the program's name. availableGraphicsApis: the graphics
+    // APIs this computer supports.
+    CommandLine(std::span<const std::string_view> words,
                 std::span<const engine::render::GraphicsApi> availableGraphicsApis);
 
     [[nodiscard]] Action action() const;

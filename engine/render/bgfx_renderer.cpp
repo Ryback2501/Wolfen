@@ -20,8 +20,8 @@ constexpr bgfx::ViewId mainView = 0;
 constexpr std::uint32_t resetFlags = BGFX_RESET_VSYNC; // one frame per screen refresh
 
 // The graphics API for a bgfx renderer type; GraphicsApi::Other for a type Wolfen does not name.
-GraphicsApi graphicsApiOf(bgfx::RendererType::Enum rendererType) {
-    const GraphicsApiTable::Row* row = GraphicsApiTable::row(rendererType);
+GraphicsApi graphicsApiOf(bgfx::RendererType::Enum bgfxType) {
+    const GraphicsApiTable::Row* row = GraphicsApiTable::row(bgfxType);
     return row == nullptr ? GraphicsApi::Other : row->graphicsApi;
 }
 
@@ -82,12 +82,12 @@ std::uint32_t packedColour(Colour colour) {
 } // namespace
 
 std::vector<GraphicsApi> BgfxRenderer::availableGraphicsApis() {
-    std::array<bgfx::RendererType::Enum, bgfx::RendererType::Count> rendererTypes{};
-    const std::uint8_t typeCount = bgfx::getSupportedRenderers(
-        static_cast<std::uint8_t>(rendererTypes.size()), rendererTypes.data());
+    std::array<bgfx::RendererType::Enum, bgfx::RendererType::Count> bgfxTypes{};
+    const std::uint8_t bgfxTypeCount =
+        bgfx::getSupportedRenderers(static_cast<std::uint8_t>(bgfxTypes.size()), bgfxTypes.data());
     std::vector<GraphicsApi> graphicsApis;
-    for (std::size_t i = 0; i < typeCount; ++i) {
-        const GraphicsApi graphicsApi = graphicsApiOf(rendererTypes.at(i));
+    for (std::size_t i = 0; i < bgfxTypeCount; ++i) {
+        const GraphicsApi graphicsApi = graphicsApiOf(bgfxTypes.at(i));
 #ifndef _WIN32
         // bgfx also builds Direct3D outside Windows (for layers such as DXVK) and reports it as
         // supported, although it cannot start on a normal Linux desktop.
@@ -146,9 +146,9 @@ BgfxRenderer::BgfxRenderer(const platform::Window& window, std::optional<Graphic
     // From here bgfx is running: if anything below fails, the destructor will not run, so shut
     // bgfx down here before the window it draws into goes away.
     try {
-        const bgfx::RendererType::Enum rendererType = bgfx::getRendererType();
-        displayName_ = GraphicsApiName::displayName(graphicsApiOf(rendererType),
-                                                    bgfx::getRendererName(rendererType));
+        const bgfx::RendererType::Enum bgfxType = bgfx::getRendererType();
+        displayName_ =
+            GraphicsApiName::displayName(graphicsApiOf(bgfxType), bgfx::getRendererName(bgfxType));
         drawsWithCpu_ = deviceDrawsWithCpu(*bgfx::getCaps());
         if (device == Device::Cpu && !drawsWithCpu_) {
             // bgfx falls back to a graphics card when it finds no CPU device.

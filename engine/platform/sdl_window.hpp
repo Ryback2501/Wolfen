@@ -15,7 +15,7 @@ namespace wolfen::engine::platform {
 class SdlWindow final : public Window {
   public:
     // Throws StartupError when SDL cannot start or the window cannot be opened.
-    explicit SdlWindow(const Window::Settings& settings);
+    explicit SdlWindow(const Window::Request& request);
     SdlWindow(const SdlWindow&) = delete;
     SdlWindow& operator=(const SdlWindow&) = delete;
     SdlWindow(SdlWindow&&) = delete;

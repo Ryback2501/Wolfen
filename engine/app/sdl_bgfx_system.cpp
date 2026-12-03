@@ -6,8 +6,8 @@
 namespace wolfen::engine::app {
 
 std::unique_ptr<platform::Window>
-SdlBgfxSystem::openWindow(const platform::Window::Settings& settings) {
-    return std::make_unique<platform::SdlWindow>(settings);
+SdlBgfxSystem::openWindow(const platform::Window::Request& request) {
+    return std::make_unique<platform::SdlWindow>(request);
 }
 
 std::vector<render::GraphicsApi> SdlBgfxSystem::availableGraphicsApis() const {

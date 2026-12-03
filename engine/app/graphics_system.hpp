@@ -24,7 +24,7 @@ class GraphicsSystem {
 
     // Throws StartupError when the window cannot be opened.
     virtual std::unique_ptr<platform::Window>
-    openWindow(const platform::Window::Settings& settings) = 0;
+    openWindow(const platform::Window::Request& request) = 0;
     // The graphics APIs this computer supports, among the ones Wolfen names (never
     // GraphicsApi::Other). Needs no window.
     [[nodiscard]] virtual std::vector<render::GraphicsApi> availableGraphicsApis() const = 0;
