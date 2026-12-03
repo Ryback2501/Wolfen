@@ -9,6 +9,7 @@
 #include "render/graphics_api.hpp"
 #include "temp_folder.hpp"
 
+#include <expected>
 #include <filesystem>
 #include <initializer_list>
 #include <optional>
@@ -91,9 +92,9 @@ class LauncherRun final : public RunOutput {
         : exitCode_{launcher(graphicsSystem, ownFolder_.emplace().path())
                         .run(std::vector<std::string_view>{words})} {}
 
-    // gameFolder: where the settings file is kept; nullopt when the system cannot say.
+    // gameFolder: where the settings file is kept, or the reason the system cannot say.
     LauncherRun(FakeGraphicsSystem& graphicsSystem,
-                const std::optional<std::filesystem::path>& gameFolder,
+                const std::expected<std::filesystem::path, std::string>& gameFolder,
                 std::initializer_list<std::string_view> words)
         : exitCode_{
               launcher(graphicsSystem, gameFolder).run(std::vector<std::string_view>{words})} {}
@@ -129,7 +130,7 @@ class LauncherRun final : public RunOutput {
   private:
     // A launcher printing to this run's streams.
     game::Launcher launcher(FakeGraphicsSystem& graphicsSystem,
-                            const std::optional<std::filesystem::path>& gameFolder) {
+                            const std::expected<std::filesystem::path, std::string>& gameFolder) {
         return game::Launcher{outStream(), errStream(), graphicsSystem, gameFolder};
     }
 

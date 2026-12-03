@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <deque>
+#include <expected>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -175,13 +176,13 @@ class FakeGraphicsSystem final : public engine::app::GraphicsSystem {
                                             screen);
     }
 
-    std::unique_ptr<engine::render::Renderer>
+    std::expected<std::unique_ptr<engine::render::Renderer>, std::string>
     startRenderer(engine::platform::Window& /*window*/,
                   std::optional<engine::render::GraphicsApi> graphicsApi) override {
         record.requestedGraphicsApi = graphicsApi;
         record.steps.emplace_back("start renderer");
         if (rendererFailure) {
-            throw engine::StartupError{*rendererFailure};
+            return std::unexpected{*rendererFailure};
         }
         return std::make_unique<FakeRenderer>(
             record, FakeRenderer::Behaviour{.displayName = rendererDisplayName,
@@ -189,13 +190,13 @@ class FakeGraphicsSystem final : public engine::app::GraphicsSystem {
                                             .duringFrame = duringFrame});
     }
 
-    std::unique_ptr<engine::render::Renderer>
+    std::expected<std::unique_ptr<engine::render::Renderer>, std::string>
     startCpuRenderer(engine::platform::Window& /*window*/,
                      engine::render::GraphicsApi graphicsApi) override {
         record.steps.emplace_back("start CPU renderer");
         record.triedCpuGraphicsApis.push_back(graphicsApi);
         if (std::ranges::find(cpuGraphicsApis, graphicsApi) == cpuGraphicsApis.end()) {
-            throw engine::StartupError{"no CPU device"};
+            return std::unexpected{std::string{"no CPU device"}};
         }
         return std::make_unique<FakeRenderer>(
             record,

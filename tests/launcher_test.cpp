@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <expected>
 #include <filesystem>
 #include <initializer_list>
 #include <optional>
@@ -529,7 +530,8 @@ TEST_CASE("When the settings file cannot be written: one warning line with its f
 TEST_CASE("When the game's folder is unknown: the primary screen, one warning line on quit, exit 0",
           "[settings]") {
     FakeGraphicsSystem graphicsSystem;
-    const LauncherRun run{graphicsSystem, std::nullopt, {"--fullscreen"}};
+    const LauncherRun run{
+        graphicsSystem, std::unexpected{std::string{"no base path"}}, {"--fullscreen"}};
     REQUIRE(graphicsSystem.record.windowRequest.placement.screen.name.empty());
     REQUIRE(run.out() == versionLine());
     REQUIRE(run.err() == "Warning: could not save settings: the game's folder is unknown\n");
