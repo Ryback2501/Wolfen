@@ -117,6 +117,40 @@ TEST_CASE("A missing, empty or broken position: the screen is found by its name 
     }
 }
 
+TEST_CASE(
+    "Saving leaves no settings.ini.tmp behind, and overwrites one left by an interrupted save",
+    "[settings]") {
+    const TempFolder folder;
+    REQUIRE(settingsIn(folder).save({.name = "HDMI-2", .position = Point{.x = 1920, .y = 0}}));
+    REQUIRE(folder.text("settings.ini") == "screen=HDMI-2\nscreen_position=1920,0\n");
+    REQUIRE_FALSE(folder.hasFile("settings.ini.tmp"));
+
+    const TempFolder interrupted;
+    interrupted.write("settings.ini", "screen=DP-1\nscreen_position=0,0\n");
+    interrupted.write("settings.ini.tmp", "screen=half-wri");
+    REQUIRE(settingsIn(interrupted).save({.name = "HDMI-2", .position = std::nullopt}));
+    REQUIRE(interrupted.text("settings.ini") == "screen=HDMI-2\nscreen_position=\n");
+    REQUIRE_FALSE(interrupted.hasFile("settings.ini.tmp"));
+}
+
+TEST_CASE("A settings.ini.tmp that is a folder: saving fails with settings.ini's path and the "
+          "system's reason, and settings.ini is unchanged",
+          "[settings]") {
+    const TempFolder folder;
+    folder.write("settings.ini", "screen=DP-1\nscreen_position=0,0\n");
+    std::filesystem::create_directory(folder.path() / "settings.ini.tmp");
+    const auto saved =
+        settingsIn(folder).save({.name = "HDMI-2", .position = Point{.x = 1920, .y = 0}});
+    REQUIRE_FALSE(saved.has_value());
+    // The system's words differ ("Is a directory" on Linux and macOS), so only their presence is
+    // checked.
+    const std::string pathPart =
+        "could not save settings to " + pathText(folder.path() / "settings.ini") + ": ";
+    REQUIRE(saved.error().starts_with(pathPart));
+    REQUIRE(saved.error().size() > pathPart.size());
+    REQUIRE(folder.text("settings.ini") == "screen=DP-1\nscreen_position=0,0\n");
+}
+
 TEST_CASE("A settings.ini that is a folder: no saved screen, and saving fails with its path and "
           "the system's reason",
           "[settings]") {
