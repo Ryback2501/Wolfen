@@ -7,6 +7,7 @@
 #include "launcher.hpp"
 #include "platform/window_mode.hpp"
 #include "render/graphics_api.hpp"
+#include "settings_file.hpp"
 #include "temp_folder.hpp"
 
 #include <expected>
@@ -17,6 +18,7 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace wolfen::tests {
@@ -80,8 +82,9 @@ class GameRun final : public RunOutput {
     game::Game::Outcome outcome_;
 };
 
-// Runs the launcher once with the given words and fake graphics system. Unless a game
-// folder is given, the game's folder is a new temporary one, deleted after the run.
+// Runs the launcher once with the given words and fake graphics system, handing it the settings
+// file of the game's folder. Unless a game folder is given, the game's folder is a new temporary
+// one, deleted after the run.
 class LauncherRun final : public RunOutput {
   public:
     // Says that the list starts with the program's name, as the operating system gives it.
@@ -89,15 +92,15 @@ class LauncherRun final : public RunOutput {
 
     // words: what was typed after the program's name.
     LauncherRun(FakeGraphicsSystem& graphicsSystem, std::initializer_list<std::string_view> words)
-        : exitCode_{launcher(graphicsSystem, ownFolder_.emplace().path())
+        : exitCode_{launcher(graphicsSystem, game::SettingsFile{ownFolder_.emplace().path()})
                         .run(std::vector<std::string_view>{words})} {}
 
     // gameFolder: where the settings file is kept, or the reason the system cannot say.
     LauncherRun(FakeGraphicsSystem& graphicsSystem,
                 const std::expected<std::filesystem::path, std::string>& gameFolder,
                 std::initializer_list<std::string_view> words)
-        : exitCode_{
-              launcher(graphicsSystem, gameFolder).run(std::vector<std::string_view>{words})} {}
+        : exitCode_{launcher(graphicsSystem, game::SettingsFile{gameFolder})
+                        .run(std::vector<std::string_view>{words})} {}
 
     // wordsWithProgramName: the program's name and the words after it, for example {"wolfen",
     // "--version"}.
@@ -113,7 +116,8 @@ class LauncherRun final : public RunOutput {
         }
         argv.push_back(nullptr);
         const int argc = static_cast<int>(copies.size());
-        exitCode_ = launcher(graphicsSystem, ownFolder_.emplace().path()).run(argc, argv.data());
+        exitCode_ = launcher(graphicsSystem, game::SettingsFile{ownFolder_.emplace().path()})
+                        .run(argc, argv.data());
     }
 
     [[nodiscard]] int exitCode() const {
@@ -129,9 +133,8 @@ class LauncherRun final : public RunOutput {
 
   private:
     // A launcher printing to this run's streams.
-    game::Launcher launcher(FakeGraphicsSystem& graphicsSystem,
-                            const std::expected<std::filesystem::path, std::string>& gameFolder) {
-        return game::Launcher{outStream(), errStream(), graphicsSystem, gameFolder};
+    game::Launcher launcher(FakeGraphicsSystem& graphicsSystem, game::SettingsFile settingsFile) {
+        return game::Launcher{outStream(), errStream(), graphicsSystem, std::move(settingsFile)};
     }
 
     // The game's folder, made only for a run that is not given one. Declared first, so it can be

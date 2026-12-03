@@ -5,13 +5,13 @@
 #include <charconv>
 #include <cstddef>
 #include <expected>
+#include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <system_error>
-#include <utility>
 
 namespace wolfen::game {
 
@@ -19,6 +19,9 @@ using engine::Point;
 using engine::platform::Screen;
 
 namespace {
+
+// The file's name, in the game's folder.
+constexpr std::string_view fileName = "settings.ini";
 
 // The starts of the lines that hold the screen's name and its position.
 constexpr std::string_view screenNameKey = "screen=";
@@ -69,13 +72,26 @@ std::string_view valueAfter(std::string_view key, std::string_view line) {
     return withoutSpacesAtTheEnds(line.substr(key.size()));
 }
 
+// The settings file's full path in the game's folder, or the reason the folder is unknown.
+std::expected<std::filesystem::path, std::string>
+settingsFilePath(const std::expected<std::filesystem::path, std::string>& gameFolder) {
+    if (!gameFolder) {
+        return std::unexpected{gameFolder.error()};
+    }
+    return *gameFolder / fileName;
+}
+
 } // namespace
 
-SettingsFile::SettingsFile(std::filesystem::path path) : path_{std::move(path)} {}
+SettingsFile::SettingsFile(const std::expected<std::filesystem::path, std::string>& gameFolder)
+    : path_{settingsFilePath(gameFolder)} {}
 
 Screen SettingsFile::screen() const {
+    if (!path_) {
+        return {};
+    }
     // A file that is missing or cannot be read gives no lines. For each key, the first line counts.
-    std::ifstream file{path_};
+    std::ifstream file{*path_};
     Screen screen;
     bool hasNameLine = false;
     bool hasPositionLine = false;
@@ -93,7 +109,11 @@ Screen SettingsFile::screen() const {
 }
 
 std::expected<void, std::string> SettingsFile::save(const Screen& screen) const {
-    std::ofstream file{path_}; // replaces what was there
+    if (!path_) {
+        return std::unexpected{
+            std::string{"could not save settings: the game's folder is unknown"}};
+    }
+    std::ofstream file{*path_}; // replaces what was there
     file << screenNameKey << screen.name << '\n' << screenPositionKey;
     if (screen.position) {
         file << screen.position->x << ',' << screen.position->y;
@@ -102,7 +122,7 @@ std::expected<void, std::string> SettingsFile::save(const Screen& screen) const 
     file.close();
     if (file.fail()) {
         // The path's own characters (UTF-8), whatever the system's code page.
-        const std::u8string pathText = path_.u8string();
+        const std::u8string pathText = path_->u8string();
         return std::unexpected{"could not save settings to " +
                                std::string(pathText.begin(), pathText.end())};
     }

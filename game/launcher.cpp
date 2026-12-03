@@ -5,8 +5,6 @@
 
 #include <cstddef>
 #include <exception>
-#include <expected>
-#include <filesystem>
 #include <optional>
 #include <ostream>
 #include <span>
@@ -22,9 +20,9 @@ using engine::platform::Screen;
 using engine::render::GraphicsApi;
 
 Launcher::Launcher(std::ostream& out, std::ostream& err, GraphicsSystem& graphicsSystem,
-                   std::expected<std::filesystem::path, std::string> gameFolder)
-    : out_{&out}, err_{&err}, graphicsSystem_{&graphicsSystem}, gameFolder_{std::move(gameFolder)} {
-}
+                   SettingsFile settingsFile)
+    : out_{&out}, err_{&err}, graphicsSystem_{&graphicsSystem},
+      settingsFile_{std::move(settingsFile)} {}
 
 int Launcher::run(std::span<const std::string_view> words) {
     const std::vector<GraphicsApi> availableGraphicsApis = graphicsSystem_->availableGraphicsApis();
@@ -45,11 +43,7 @@ int Launcher::run(std::span<const std::string_view> words) {
     }
 
     // Read only now, just before the window opens: the screen to open on.
-    std::optional<SettingsFile> settingsFile;
-    if (gameFolder_) {
-        settingsFile.emplace(*gameFolder_ / "settings.ini");
-    }
-    const Screen screen = settingsFile ? settingsFile->screen() : Screen{};
+    const Screen screen = settingsFile_.screen();
 
     const std::optional<GraphicsApi> graphicsApi = commandLine.graphicsApi();
     Game game{*out_, *err_, *graphicsSystem_};
@@ -58,7 +52,7 @@ int Launcher::run(std::span<const std::string_view> words) {
                                       : game.run(graphicsApi, commandLine.windowMode(), screen);
     switch (outcome) {
     case Game::Outcome::Ended:
-        saveScreen(settingsFile, game.screenAtQuit());
+        saveScreen(game.screenAtQuit());
         return 0;
     case Game::Outcome::ChosenGraphicsApiFailed:
         *err_ << "Graphics API '"
@@ -74,13 +68,8 @@ int Launcher::run(std::span<const std::string_view> words) {
     return 1;
 }
 
-void Launcher::saveScreen(const std::optional<SettingsFile>& settingsFile,
-                          const Screen& screen) const {
-    if (!settingsFile) {
-        *err_ << "Warning: could not save settings: the game's folder is unknown\n";
-        return;
-    }
-    if (const auto saved = settingsFile->save(screen); !saved) {
+void Launcher::saveScreen(const Screen& screen) const {
+    if (const auto saved = settingsFile_.save(screen); !saved) {
         *err_ << "Warning: " << saved.error() << '\n';
     }
 }
