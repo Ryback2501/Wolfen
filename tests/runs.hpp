@@ -79,11 +79,11 @@ class GameRun final : public RunOutput {
     game::Game::Outcome outcome_;
 };
 
-// Runs the launcher once with the given start options and fake graphics system. Unless a game
+// Runs the launcher once with the given words and fake graphics system. Unless a game
 // folder is given, the game's folder is a new temporary one, deleted after the run.
 class LauncherRun final : public RunOutput {
   public:
-    // Says that the words start with the program's name, as the operating system gives them.
+    // Says that the list starts with the program's name, as the operating system gives it.
     struct ProgramNameFirst {};
 
     // words: what was typed after the program's name.

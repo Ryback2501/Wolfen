@@ -25,9 +25,9 @@ class Launcher {
 
     // Handles the words typed after the program's name; returns the program's exit code.
     int run(std::span<const std::string_view> words);
-    // The same, from the words exactly as the operating system gives them to main(): the
-    // program's name first, then the start options. An error nobody else handled ends the game
-    // here, with one line on stderr and exit code 1.
+    // The same, from what the operating system gives main(): the program's name first, then the
+    // words after it. An error nobody else handled ends the game here, with one line on stderr and
+    // exit code 1.
     int run(int argc, char** argv);
 
   private:
