@@ -14,7 +14,7 @@ namespace wolfen::game {
 class SettingsFile {
   public:
     // gameFolder: the folder that holds the game's executable, or the system's reason when it
-    // cannot say where it is. Then nothing is saved and nothing can be.
+    // cannot say where it is. Then screen() gives no saved screen, and save() always fails.
     explicit SettingsFile(const std::expected<std::filesystem::path, std::string>& gameFolder);
 
     // The saved screen. For each key, the first line that starts with it counts, and its value is
