@@ -79,11 +79,8 @@ void Launcher::saveScreen(const std::optional<SettingsFile>& settingsFile,
         *err_ << "Warning: could not save settings: the game's folder is unknown\n";
         return;
     }
-    if (!settingsFile->save(screen)) {
-        // The path's own characters (UTF-8), whatever the system's code page.
-        const std::u8string pathText = settingsFile->path().u8string();
-        *err_ << "Warning: could not save settings to "
-              << std::string(pathText.begin(), pathText.end()) << '\n';
+    if (const auto saved = settingsFile->save(screen); !saved) {
+        *err_ << "Warning: " << saved.error() << '\n';
     }
 }
 
