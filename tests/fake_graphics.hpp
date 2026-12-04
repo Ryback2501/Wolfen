@@ -45,14 +45,19 @@ struct GraphicsRecord {
 // the video driver it was given, if any.
 class FakeWindow final : public engine::platform::Window {
   public:
-    FakeWindow(GraphicsRecord& record,
-               std::deque<std::vector<engine::platform::Window::Event>> events,
-               engine::Size pixelSize, engine::Size sizeAfterResize,
-               std::optional<engine::platform::Screen> screen = std::nullopt,
-               std::optional<std::string> videoDriver = std::nullopt)
-        : record_{&record}, events_{std::move(events)}, pixelSize_{pixelSize},
-          sizeAfterResize_{sizeAfterResize}, screen_{std::move(screen)},
-          videoDriver_{std::move(videoDriver)} {}
+    // What the fake window hands out and reports.
+    struct Setup {
+        std::deque<std::vector<engine::platform::Window::Event>> events; // one batch per poll
+        engine::Size pixelSize;                                          // when the window opens
+        engine::Size sizeAfterResize;                   // from the first Resized event on
+        std::optional<engine::platform::Screen> screen; // nullopt when the system cannot say
+        std::optional<std::string> videoDriver;         // nullopt when the system names none
+    };
+
+    FakeWindow(GraphicsRecord& record, Setup setup)
+        : record_{&record}, events_{std::move(setup.events)}, pixelSize_{setup.pixelSize},
+          sizeAfterResize_{setup.sizeAfterResize}, screen_{std::move(setup.screen)},
+          videoDriver_{std::move(setup.videoDriver)} {}
     FakeWindow(const FakeWindow&) = delete;
     FakeWindow& operator=(const FakeWindow&) = delete;
     FakeWindow(FakeWindow&&) = delete;
@@ -183,8 +188,12 @@ class FakeGraphicsSystem final : public engine::app::GraphicsSystem {
         if (windowFailure) {
             throw engine::StartupError{*windowFailure};
         }
-        return std::make_unique<FakeWindow>(record, std::move(events), pixelSize, sizeAfterResize,
-                                            screen);
+        return std::make_unique<FakeWindow>(record,
+                                            FakeWindow::Setup{.events = std::move(events),
+                                                              .pixelSize = pixelSize,
+                                                              .sizeAfterResize = sizeAfterResize,
+                                                              .screen = screen,
+                                                              .videoDriver = std::nullopt});
     }
 
     std::expected<std::unique_ptr<engine::render::Renderer>, engine::render::Renderer::StartFailure>
