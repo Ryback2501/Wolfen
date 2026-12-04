@@ -74,7 +74,8 @@ class Game {
     // Prints the start line, then tries each way to start a renderer in turn, each in a window of
     // its own: a window whose renderer does not start closes before the next try, so no graphics
     // API ever reuses another's window. Plays with the first renderer that starts, until the game
-    // ends, and returns how it ended; when none starts, why each one failed, in the order tried.
+    // ends, and returns how it ended. When none starts, returns why: exactly one failure for each
+    // way to start a renderer, in the same order.
     std::expected<Outcome, std::vector<engine::render::Renderer::StartFailure>>
     runWith(const engine::platform::Window::Placement& placement,
             std::span<const RendererStart> rendererStarts);

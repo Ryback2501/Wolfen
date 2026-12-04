@@ -122,11 +122,12 @@ Game::Outcome Game::run(std::optional<GraphicsApi> graphicsApi,
     const std::array<RendererStart, 1> rendererStarts{[this, graphicsApi](Window& window) {
         return graphicsSystem_->startRenderer(window, graphicsApi);
     }};
-    auto outcome = runWith(placement, rendererStarts);
-    if (outcome) {
-        return *std::move(outcome);
+    std::expected<Outcome, std::vector<Renderer::StartFailure>> outcomeOrFailures =
+        runWith(placement, rendererStarts);
+    if (outcomeOrFailures) {
+        return *std::move(outcomeOrFailures);
     }
-    const Renderer::StartFailure& failure = outcome.error().front(); // of the only try
+    const Renderer::StartFailure& failure = outcomeOrFailures.error().front(); // the only try
     if (graphicsApi) {
         return ChosenGraphicsApiFailed{.reason = failure.reason};
     }
@@ -149,14 +150,15 @@ Game::Outcome Game::runWithCpu(const Window::Placement& placement) {
             return graphicsSystem_->startCpuRenderer(window, graphicsApi);
         });
     }
-    auto outcome = runWith(placement, rendererStarts);
-    if (outcome) {
-        return *std::move(outcome);
+    std::expected<Outcome, std::vector<Renderer::StartFailure>> outcomeOrFailures =
+        runWith(placement, rendererStarts);
+    if (outcomeOrFailures) {
+        return *std::move(outcomeOrFailures);
     }
-    // One failure for each graphics API tried, in the same order.
+    // runWith gives one failure for each graphics API tried, in the same order.
     NoCpuGraphicsApi noCpuGraphicsApi;
     std::ranges::transform(
-        triedGraphicsApis, outcome.error(), std::back_inserter(noCpuGraphicsApi.failures),
+        triedGraphicsApis, outcomeOrFailures.error(), std::back_inserter(noCpuGraphicsApi.failures),
         [](GraphicsApi graphicsApi, const Renderer::StartFailure& failure) {
             return CpuStartFailure{.graphicsApi = graphicsApi, .reason = failure.reason};
         });
