@@ -45,7 +45,7 @@ class FakeWindow final : public engine::platform::Window {
     FakeWindow(GraphicsRecord& record,
                std::deque<std::vector<engine::platform::Window::Event>> events,
                engine::Size pixelSize, engine::Size sizeAfterResize,
-               engine::platform::Screen screen = {})
+               std::optional<engine::platform::Screen> screen = std::nullopt)
         : record_{&record}, events_{std::move(events)}, pixelSize_{pixelSize},
           sizeAfterResize_{sizeAfterResize}, screen_{std::move(screen)} {}
     FakeWindow(const FakeWindow&) = delete;
@@ -82,7 +82,7 @@ class FakeWindow final : public engine::platform::Window {
     void switchFullscreen() override {
         ++record_->fullscreenSwitchCount;
     }
-    [[nodiscard]] engine::platform::Screen screen() const override {
+    [[nodiscard]] std::optional<engine::platform::Screen> screen() const override {
         return screen_;
     }
     [[nodiscard]] engine::platform::Window::NativeHandles nativeHandles() const override {
@@ -94,7 +94,7 @@ class FakeWindow final : public engine::platform::Window {
     std::deque<std::vector<engine::platform::Window::Event>> events_;
     engine::Size pixelSize_;
     engine::Size sizeAfterResize_;
-    engine::platform::Screen screen_;
+    std::optional<engine::platform::Screen> screen_;
 };
 
 // A renderer that draws nothing and records every frame.
@@ -149,8 +149,9 @@ class FakeGraphicsSystem final : public engine::app::GraphicsSystem {
     bool rendererDrawsWithCpu{false}; // whether startRenderer() ends up on a CPU device
     // The graphics APIs that can start on a CPU device; startCpuRenderer() fails for the others.
     std::vector<engine::render::GraphicsApi> cpuGraphicsApis;
-    // The screen the window is on, as the system knows it.
-    engine::platform::Screen screen{.name = "Fake screen", .position = std::nullopt};
+    // The screen the window is on, as the system knows it; nullopt when the system cannot say.
+    std::optional<engine::platform::Screen> screen{
+        engine::platform::Screen{.name = "Fake screen", .position = std::nullopt}};
     std::optional<std::string> windowFailure;   // when set, openWindow() fails with it
     std::optional<std::string> rendererFailure; // when set, startRenderer() fails with it
     std::vector<engine::render::GraphicsApi> availableGraphicsApisOnThisComputer{

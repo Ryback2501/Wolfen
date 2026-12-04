@@ -90,9 +90,9 @@ void requirePrimaryScreenThenSaved(const std::optional<std::string>& settingsTex
         folder.write("settings.ini", *settingsText);
     }
     FakeGraphicsSystem graphicsSystem;
-    graphicsSystem.screen = {.name = "DP-1", .position = Point{.x = 0, .y = 0}};
+    graphicsSystem.screen = Screen{.name = "DP-1", .position = Point{.x = 0, .y = 0}};
     const LauncherRun run{graphicsSystem, folder.path(), {"--fullscreen"}};
-    REQUIRE(graphicsSystem.record.windowRequest.placement.screen.name.empty());
+    REQUIRE_FALSE(graphicsSystem.record.windowRequest.placement.screen);
     REQUIRE(folder.text("settings.ini") == "screen=DP-1\nscreen_position=0,0\n");
     REQUIRE(run.err().empty());
     REQUIRE(run.exitCode() == 0);
@@ -104,7 +104,7 @@ void requireScreenSavedOnQuit(Window::Event quitEvent,
                               std::initializer_list<std::string_view> words) {
     const TempFolder folder;
     FakeGraphicsSystem graphicsSystem;
-    graphicsSystem.screen = {.name = "HDMI-2", .position = Point{.x = 1920, .y = 0}};
+    graphicsSystem.screen = Screen{.name = "HDMI-2", .position = Point{.x = 1920, .y = 0}};
     graphicsSystem.events = {{}, {quitEvent}};
     const LauncherRun run{graphicsSystem, folder.path(), words};
     REQUIRE(folder.text("settings.ini") == "screen=HDMI-2\nscreen_position=1920,0\n");
@@ -130,7 +130,7 @@ void requireSettingsLeftAlone(std::initializer_list<std::string_view> words) {
     const TempFolder folder;
     folder.write("settings.ini", "screen=HDMI-2\n");
     FakeGraphicsSystem graphicsSystem;
-    graphicsSystem.screen.name = "DP-1";
+    graphicsSystem.screen = Screen{.name = "DP-1", .position = std::nullopt};
     const LauncherRun run{graphicsSystem, folder.path(), words};
     REQUIRE(graphicsSystem.record.steps.empty());
     REQUIRE(folder.text("settings.ini") == "screen=HDMI-2\n");
@@ -469,7 +469,7 @@ TEST_CASE("A saved name with spaces around it, Windows line endings and another 
     folder.write("settings.ini", "screen=  HDMI-2  \r\nfoo=bar\r\n");
     FakeGraphicsSystem graphicsSystem;
     const LauncherRun run{graphicsSystem, folder.path(), {"--fullscreen"}};
-    REQUIRE(graphicsSystem.record.windowRequest.placement.screen.name == "HDMI-2");
+    REQUIRE(graphicsSystem.record.windowRequest.placement.screen.value().name == "HDMI-2");
 }
 
 TEST_CASE("Fullscreen is not remembered: after quitting fullscreen, the next start opens a window "
@@ -477,7 +477,7 @@ TEST_CASE("Fullscreen is not remembered: after quitting fullscreen, the next sta
           "[settings][fullscreen]") {
     const TempFolder folder;
     FakeGraphicsSystem first;
-    first.screen = {.name = "HDMI-2", .position = Point{.x = 1920, .y = 0}};
+    first.screen = Screen{.name = "HDMI-2", .position = Point{.x = 1920, .y = 0}};
     first.events = {{Window::Event::FullscreenKeyPressed}, {Window::Event::CloseRequested}};
     const LauncherRun firstRun{first, folder.path(), {}};
     REQUIRE(first.record.fullscreenSwitchCount == 1);
@@ -501,7 +501,7 @@ TEST_CASE("A start that fails never writes the settings file", "[settings][start
     const TempFolder folder;
     folder.write("settings.ini", "screen=HDMI-2\n");
     FakeGraphicsSystem rendererFails;
-    rendererFails.screen.name = "DP-1";
+    rendererFails.screen = Screen{.name = "DP-1", .position = std::nullopt};
     rendererFails.rendererFailure = "the device could not be created";
     const LauncherRun chosenRun{rendererFails, folder.path(), {"--graphics-api", "vulkan"}};
     REQUIRE(chosenRun.exitCode() == 1);
@@ -541,7 +541,7 @@ TEST_CASE("When the game's folder is unknown: the primary screen, one warning li
     FakeGraphicsSystem graphicsSystem;
     const LauncherRun run{
         graphicsSystem, std::unexpected{std::string{"no base path"}}, {"--fullscreen"}};
-    REQUIRE(graphicsSystem.record.windowRequest.placement.screen.name.empty());
+    REQUIRE_FALSE(graphicsSystem.record.windowRequest.placement.screen);
     REQUIRE(run.out() == versionLine());
     REQUIRE(run.err() ==
             "Warning: could not save settings: the game's folder is unknown (no base path)\n");
@@ -558,13 +558,15 @@ TEST_CASE(
     REQUIRE(run.exitCode() == 0);
 }
 
-TEST_CASE("A screen the system gives no name is saved as screen= with no name", "[settings]") {
+TEST_CASE("No screen at quit (the system gives the screen no name, or cannot say which it is) is "
+          "saved as an empty screen= and screen_position=",
+          "[settings]") {
     const TempFolder folder;
     folder.write("settings.ini", "screen=HDMI-2\n");
     FakeGraphicsSystem graphicsSystem;
-    graphicsSystem.screen = {.name = "", .position = Point{.x = 0, .y = 0}};
+    graphicsSystem.screen = std::nullopt;
     const LauncherRun run{graphicsSystem, folder.path(), {}};
-    REQUIRE(folder.text("settings.ini") == "screen=\nscreen_position=0,0\n");
+    REQUIRE(folder.text("settings.ini") == "screen=\nscreen_position=\n");
     REQUIRE(run.exitCode() == 0);
 }
 
@@ -572,7 +574,7 @@ TEST_CASE("A screen whose position the system cannot give is saved with an empty
           "[settings]") {
     const TempFolder folder;
     FakeGraphicsSystem graphicsSystem;
-    graphicsSystem.screen = {.name = "HDMI-2", .position = std::nullopt};
+    graphicsSystem.screen = Screen{.name = "HDMI-2", .position = std::nullopt};
     const LauncherRun run{graphicsSystem, folder.path(), {}};
     REQUIRE(folder.text("settings.ini") == "screen=HDMI-2\nscreen_position=\n");
     REQUIRE(run.exitCode() == 0);
@@ -708,7 +710,7 @@ TEST_CASE("With --software the saved screen is used, and saved again after a nor
     folder.write("settings.ini", "screen=HDMI-2\nscreen_position=1920,0\n");
     FakeGraphicsSystem graphicsSystem;
     graphicsSystem.cpuGraphicsApis = {GraphicsApi::Vulkan};
-    graphicsSystem.screen = {.name = "DP-1", .position = Point{.x = 0, .y = 0}};
+    graphicsSystem.screen = Screen{.name = "DP-1", .position = Point{.x = 0, .y = 0}};
     const LauncherRun run{graphicsSystem, folder.path(), {"--software"}};
     REQUIRE(graphicsSystem.record.windowRequest.placement.screen ==
             Screen{.name = "HDMI-2", .position = Point{.x = 1920, .y = 0}});

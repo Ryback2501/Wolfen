@@ -28,14 +28,14 @@ SettingsFile settingsIn(const TempFolder& folder) {
 
 TEST_CASE("No settings file: no saved screen", "[settings]") {
     const TempFolder folder;
-    REQUIRE(settingsIn(folder).screen().name.empty());
+    REQUIRE_FALSE(settingsIn(folder).screen());
 }
 
 TEST_CASE("An empty or broken file, or a screen line with no name: no saved screen", "[settings]") {
     for (const std::string text : {"", "garbage", "screen=", "screen=  \r\n", "foo=bar\n"}) {
         const TempFolder folder;
         folder.write("settings.ini", text);
-        REQUIRE(settingsIn(folder).screen().name.empty());
+        REQUIRE_FALSE(settingsIn(folder).screen());
     }
 }
 
@@ -43,11 +43,11 @@ TEST_CASE("The saved screen is read without spaces or a CR at the ends, among ot
           "[settings]") {
     const TempFolder folder;
     folder.write("settings.ini", "screen=  DP 2  \r\nfoo=bar\r\n");
-    REQUIRE(settingsIn(folder).screen().name == "DP 2");
+    REQUIRE(settingsIn(folder).screen().value().name == "DP 2");
 
     const TempFolder otherLineFirst;
     otherLineFirst.write("settings.ini", "foo=bar\r\nscreen= HDMI-1 \r\n");
-    REQUIRE(settingsIn(otherLineFirst).screen().name == "HDMI-1");
+    REQUIRE(settingsIn(otherLineFirst).screen().value().name == "HDMI-1");
 }
 
 TEST_CASE("Only the first line that starts with screen= counts, and the name is everything after "
@@ -55,7 +55,7 @@ TEST_CASE("Only the first line that starts with screen= counts, and the name is 
           "[settings]") {
     const TempFolder folder;
     folder.write("settings.ini", "myscreen=A\n screen=B\nscreen=C=D\nscreen=E\n");
-    REQUIRE(settingsIn(folder).screen().name == "C=D");
+    REQUIRE(settingsIn(folder).screen().value().name == "C=D");
 }
 
 TEST_CASE("Saving writes two lines, screen=<name> and screen_position=<x>,<y>, in place of what "
@@ -75,12 +75,13 @@ TEST_CASE("Saving writes two lines, screen=<name> and screen_position=<x>,<y>, i
     REQUIRE(settingsIn(leftAndAbove).screen() == screenLeftAndAbove);
 }
 
-TEST_CASE("A screen with no name is saved as screen= and read back as no saved screen",
+TEST_CASE("No screen is saved as an empty screen= and screen_position=, and read back as no saved "
+          "screen",
           "[settings]") {
     const TempFolder folder;
-    REQUIRE(settingsIn(folder).save({.name = "", .position = Point{.x = 0, .y = 0}}));
-    REQUIRE(folder.text("settings.ini") == "screen=\nscreen_position=0,0\n");
-    REQUIRE(settingsIn(folder).screen().name.empty());
+    REQUIRE(settingsIn(folder).save(std::nullopt));
+    REQUIRE(folder.text("settings.ini") == "screen=\nscreen_position=\n");
+    REQUIRE_FALSE(settingsIn(folder).screen());
 }
 
 TEST_CASE("A screen whose position is unknown is saved with an empty screen_position= and read "
@@ -121,14 +122,15 @@ TEST_CASE(
     "Saving leaves no settings.ini.tmp behind, and overwrites one left by an interrupted save",
     "[settings]") {
     const TempFolder folder;
-    REQUIRE(settingsIn(folder).save({.name = "HDMI-2", .position = Point{.x = 1920, .y = 0}}));
+    REQUIRE(
+        settingsIn(folder).save(Screen{.name = "HDMI-2", .position = Point{.x = 1920, .y = 0}}));
     REQUIRE(folder.text("settings.ini") == "screen=HDMI-2\nscreen_position=1920,0\n");
     REQUIRE_FALSE(folder.hasFile("settings.ini.tmp"));
 
     const TempFolder interrupted;
     interrupted.write("settings.ini", "screen=DP-1\nscreen_position=0,0\n");
     interrupted.write("settings.ini.tmp", "screen=half-wri");
-    REQUIRE(settingsIn(interrupted).save({.name = "HDMI-2", .position = std::nullopt}));
+    REQUIRE(settingsIn(interrupted).save(Screen{.name = "HDMI-2", .position = std::nullopt}));
     REQUIRE(interrupted.text("settings.ini") == "screen=HDMI-2\nscreen_position=\n");
     REQUIRE_FALSE(interrupted.hasFile("settings.ini.tmp"));
 }
@@ -140,7 +142,7 @@ TEST_CASE("A settings.ini.tmp that is a folder: saving fails with settings.ini's
     folder.write("settings.ini", "screen=DP-1\nscreen_position=0,0\n");
     std::filesystem::create_directory(folder.path() / "settings.ini.tmp");
     const auto saved =
-        settingsIn(folder).save({.name = "HDMI-2", .position = Point{.x = 1920, .y = 0}});
+        settingsIn(folder).save(Screen{.name = "HDMI-2", .position = Point{.x = 1920, .y = 0}});
     REQUIRE_FALSE(saved.has_value());
     // The system's words differ ("Is a directory" on Linux and macOS), so only their presence is
     // checked.
@@ -156,9 +158,9 @@ TEST_CASE("A settings.ini that is a folder: no saved screen, and saving fails wi
           "[settings]") {
     const TempFolder folder;
     std::filesystem::create_directory(folder.path() / "settings.ini");
-    REQUIRE(settingsIn(folder).screen().name.empty());
+    REQUIRE_FALSE(settingsIn(folder).screen());
     const auto saved =
-        settingsIn(folder).save({.name = "HDMI-2", .position = Point{.x = 0, .y = 0}});
+        settingsIn(folder).save(Screen{.name = "HDMI-2", .position = Point{.x = 0, .y = 0}});
     REQUIRE_FALSE(saved.has_value());
     // The system's words differ ("Is a directory" on Linux and macOS), so only their presence is
     // checked.
@@ -172,8 +174,9 @@ TEST_CASE("When the game's folder is unknown: no saved screen, and saving fails 
           "the system's reason in parentheses",
           "[settings]") {
     const SettingsFile settingsFile{std::unexpected{std::string{"no base path"}}};
-    REQUIRE(settingsFile.screen() == Screen{});
-    const auto saved = settingsFile.save({.name = "HDMI-2", .position = Point{.x = 0, .y = 0}});
+    REQUIRE_FALSE(settingsFile.screen());
+    const auto saved =
+        settingsFile.save(Screen{.name = "HDMI-2", .position = Point{.x = 0, .y = 0}});
     REQUIRE_FALSE(saved.has_value());
     REQUIRE(saved.error() ==
             "could not save settings: the game's folder is unknown (no base path)");
@@ -183,7 +186,8 @@ TEST_CASE("When the game's folder is unknown and the system gives no reason: the
           "as before",
           "[settings]") {
     const SettingsFile settingsFile{std::unexpected{std::string{}}};
-    const auto saved = settingsFile.save({.name = "HDMI-2", .position = Point{.x = 0, .y = 0}});
+    const auto saved =
+        settingsFile.save(Screen{.name = "HDMI-2", .position = Point{.x = 0, .y = 0}});
     REQUIRE_FALSE(saved.has_value());
     REQUIRE(saved.error() == "could not save settings: the game's folder is unknown");
 }
