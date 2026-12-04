@@ -91,10 +91,10 @@ TEST_CASE("A normal end carries the screen the window was on at quit, or none wh
     REQUIRE(std::get<Game::Ended>(run.outcome()).screenAtQuit ==
             Screen{.name = "HDMI-2", .position = Point{.x = 1920, .y = 0}});
 
-    FakeGraphicsSystem unknownScreen;
-    unknownScreen.screen = std::nullopt;
-    const GameRun unknownRun{unknownScreen};
-    REQUIRE_FALSE(std::get<Game::Ended>(unknownRun.outcome()).screenAtQuit);
+    FakeGraphicsSystem graphicsSystemWithNoScreen;
+    graphicsSystemWithNoScreen.screen = std::nullopt;
+    const GameRun runWithNoScreen{graphicsSystemWithNoScreen};
+    REQUIRE_FALSE(std::get<Game::Ended>(runWithNoScreen.outcome()).screenAtQuit);
 }
 
 TEST_CASE("Resizing the window gives the renderer the new size in pixels", "[game]") {
