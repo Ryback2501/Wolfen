@@ -4,6 +4,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <optional>
 #include <vector>
 
 using wolfen::engine::Size;
@@ -23,6 +24,21 @@ TEST_CASE("The renderer refuses a window without a native handle, before startin
     const auto renderer = BgfxRenderer::start(window);
     REQUIRE_FALSE(renderer.has_value());
     REQUIRE(renderer.error().reason == "the window has no handle a graphics API can draw into");
+}
+
+TEST_CASE("A window without a native handle: the reason names the video driver the system chose",
+          "[renderer][startup]") {
+    GraphicsRecord record;
+    const FakeWindow window{record,
+                            {},
+                            Size{.width = 1280, .height = 720},
+                            Size{.width = 1280, .height = 720},
+                            std::nullopt,
+                            "offscreen"};
+    const auto renderer = BgfxRenderer::start(window, GraphicsApi::Vulkan);
+    REQUIRE_FALSE(renderer.has_value());
+    REQUIRE(renderer.error().reason ==
+            "the window has no handle a graphics API can draw into (video driver 'offscreen')");
 }
 
 TEST_CASE("Outside Windows, Direct3D is never reported as available", "[renderer]") {

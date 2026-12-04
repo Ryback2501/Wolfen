@@ -334,6 +334,35 @@ TEST_CASE("A chosen graphics API that bgfx could not start: its own message with
     REQUIRE(run.exitCode() == 1);
 }
 
+TEST_CASE("A chosen graphics API that cannot start for a reason the engine knows: its message with "
+          "the reason, exit 1, window closed",
+          "[options][graphics-api][startup]") {
+    FakeGraphicsSystem graphicsSystem;
+    graphicsSystem.rendererFailure = Renderer::StartFailure{
+        .reason =
+            "the window has no handle a graphics API can draw into (video driver 'offscreen')"};
+    const LauncherRun run{graphicsSystem, {"--graphics-api", "vulkan"}};
+    REQUIRE(run.err() ==
+            "Graphics API 'vulkan' could not be started on this computer: the window "
+            "has no handle a graphics API can draw into (video driver 'offscreen').\n");
+    REQUIRE(graphicsSystem.record.steps ==
+            std::vector<std::string>{"open window", "start renderer", "close window"});
+    REQUIRE(run.exitCode() == 1);
+}
+
+TEST_CASE("With no options, a renderer that cannot start for a reason the engine knows: 'Wolfen "
+          "could not start' with the reason, exit 1",
+          "[options][startup]") {
+    FakeGraphicsSystem graphicsSystem;
+    graphicsSystem.rendererFailure = Renderer::StartFailure{
+        .reason =
+            "the window has no handle a graphics API can draw into (video driver 'offscreen')"};
+    const LauncherRun run{graphicsSystem, {}};
+    REQUIRE(run.err() == "Wolfen could not start: the window has no handle a graphics API can "
+                         "draw into (video driver 'offscreen').\n");
+    REQUIRE(run.exitCode() == 1);
+}
+
 TEST_CASE("A start failure exits with 1", "[options][startup]") {
     FakeGraphicsSystem graphicsSystem;
     graphicsSystem.windowFailure = "no display available";
@@ -703,6 +732,40 @@ TEST_CASE("When no graphics API can draw with the CPU: the message, one line per
                             "CPU device for it.\n");
     REQUIRE(noneStarts.record.triedCpuGraphicsApis ==
             std::vector<GraphicsApi>{GraphicsApi::Vulkan});
+}
+
+TEST_CASE("When no graphics API can draw with the CPU on Windows: one line for each of Vulkan, "
+          "Direct3D 11 and Direct3D 12, in the order tried",
+          "[software]") {
+    FakeGraphicsSystem windows;
+    windows.availableGraphicsApisOnThisComputer = {GraphicsApi::Vulkan, GraphicsApi::Direct3D11,
+                                                   GraphicsApi::Direct3D12};
+    windows.cpuFailureReasons = {
+        {GraphicsApi::Vulkan,
+         "it started on the graphics card, and this computer has no CPU device for it"},
+        {GraphicsApi::Direct3D12,
+         "it started on the graphics card, and this computer has no CPU device for it"}};
+    requireNoCpuGraphicsApi(windows,
+                            "No graphics API can draw with the CPU on this computer.\n"
+                            "  vulkan: it started on the graphics card, and this computer has no "
+                            "CPU device for it.\n"
+                            "  d3d11: it could not start.\n"
+                            "  d3d12: it started on the graphics card, and this computer has no "
+                            "CPU device for it.\n");
+}
+
+TEST_CASE("With --software, a window with no native handle: the message, then the reason for each "
+          "graphics API tried",
+          "[software]") {
+    FakeGraphicsSystem graphicsSystem; // as on Linux with SDL_VIDEO_DRIVER=offscreen
+    graphicsSystem.availableGraphicsApisOnThisComputer = {GraphicsApi::Vulkan, GraphicsApi::OpenGL};
+    graphicsSystem.cpuFailureReasons = {
+        {GraphicsApi::Vulkan,
+         "the window has no handle a graphics API can draw into (video driver 'offscreen')"}};
+    requireNoCpuGraphicsApi(graphicsSystem,
+                            "No graphics API can draw with the CPU on this computer.\n"
+                            "  vulkan: the window has no handle a graphics API can draw into "
+                            "(video driver 'offscreen').\n");
 }
 
 TEST_CASE("Without --software, a renderer on the graphics card has no ', software' in the title",

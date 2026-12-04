@@ -41,15 +41,18 @@ struct GraphicsRecord {
 };
 
 // A window with no screen: it hands out the events it was given, one batch per poll, and asks to
-// close once they run out so a test can never loop forever.
+// close once they run out so a test can never loop forever. It has no native handle; it reports
+// the video driver it was given, if any.
 class FakeWindow final : public engine::platform::Window {
   public:
     FakeWindow(GraphicsRecord& record,
                std::deque<std::vector<engine::platform::Window::Event>> events,
                engine::Size pixelSize, engine::Size sizeAfterResize,
-               std::optional<engine::platform::Screen> screen = std::nullopt)
+               std::optional<engine::platform::Screen> screen = std::nullopt,
+               std::optional<std::string> videoDriver = std::nullopt)
         : record_{&record}, events_{std::move(events)}, pixelSize_{pixelSize},
-          sizeAfterResize_{sizeAfterResize}, screen_{std::move(screen)} {}
+          sizeAfterResize_{sizeAfterResize}, screen_{std::move(screen)},
+          videoDriver_{std::move(videoDriver)} {}
     FakeWindow(const FakeWindow&) = delete;
     FakeWindow& operator=(const FakeWindow&) = delete;
     FakeWindow(FakeWindow&&) = delete;
@@ -88,7 +91,7 @@ class FakeWindow final : public engine::platform::Window {
         return screen_;
     }
     [[nodiscard]] engine::platform::Window::NativeHandles nativeHandles() const override {
-        return {};
+        return {.videoDriver = videoDriver_};
     }
 
   private:
@@ -97,6 +100,7 @@ class FakeWindow final : public engine::platform::Window {
     engine::Size pixelSize_;
     engine::Size sizeAfterResize_;
     std::optional<engine::platform::Screen> screen_;
+    std::optional<std::string> videoDriver_;
 };
 
 // A renderer that draws nothing and records every frame.
