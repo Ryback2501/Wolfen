@@ -6,7 +6,6 @@
 #include "settings_file.hpp"
 
 #include <iosfwd>
-#include <optional>
 #include <span>
 #include <string_view>
 
@@ -15,7 +14,7 @@ namespace wolfen::game {
 // Reads the start options and decides what to do with them: answers --help, --version and wrong
 // options by itself, and starts the game only when there is a game to play. It decides when the
 // settings file is used: a game starts on the screen saved there, and a normal quit saves the
-// screen it was on.
+// screen it was on, when the system can say which one it was.
 class Launcher {
   public:
     Launcher(std::ostream& out, std::ostream& err, engine::app::GraphicsSystem& graphicsSystem,
@@ -30,7 +29,7 @@ class Launcher {
 
   private:
     // Saves the screen the game was on after a normal quit, or prints why it could not.
-    void saveScreen(const std::optional<engine::platform::Screen>& screen) const;
+    void saveScreen(const engine::platform::Screen& screen) const;
     // Prints the line for an error nobody expected, with its text when it has one.
     void reportUnexpectedError(std::string_view text) const;
 
