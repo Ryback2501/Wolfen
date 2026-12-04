@@ -4,6 +4,8 @@
 #include "app/graphics_system.hpp"
 #include "platform/screen.hpp"
 #include "platform/window.hpp"
+#include "render/graphics_api.hpp"
+#include "render/renderer.hpp"
 
 #include <expected>
 #include <functional>
@@ -13,6 +15,7 @@
 #include <span>
 #include <string>
 #include <variant>
+#include <vector>
 
 namespace wolfen::game {
 
@@ -27,11 +30,22 @@ class Game {
         std::optional<engine::platform::Screen> screenAtQuit;
     };
     // The graphics API it was given could not start; nothing on stderr.
-    struct ChosenGraphicsApiFailed {};
+    struct ChosenGraphicsApiFailed {
+        // Why, when the engine knows it.
+        std::optional<std::string> reason;
+    };
     // It could not start; "Wolfen could not start: ..." was printed.
     struct CouldNotStart {};
+    // A graphics API that could not start on a CPU device.
+    struct CpuStartFailure {
+        engine::render::GraphicsApi graphicsApi{};
+        // Why, when the engine knows it.
+        std::optional<std::string> reason;
+    };
     // No graphics API could start on a CPU device; nothing on stderr.
-    struct NoCpuGraphicsApi {};
+    struct NoCpuGraphicsApi {
+        std::vector<CpuStartFailure> failures; // one per graphics API tried, in the order tried
+    };
     // How a run of the game ended.
     using Outcome = std::variant<Ended, ChosenGraphicsApiFailed, CouldNotStart, NoCpuGraphicsApi>;
 
@@ -47,23 +61,22 @@ class Game {
                 const engine::platform::Window::Placement& placement);
     // Runs the game like run(), but drawing with the CPU: on the first graphics API, in the order
     // Vulkan, Direct3D 11, Direct3D 12 and among those this computer supports, that starts on a
-    // CPU device. Each try has a window of its own. Ends with NoCpuGraphicsApi, no window left
-    // open, when none does.
+    // CPU device. Each try has a window of its own. Ends with NoCpuGraphicsApi, with why each one
+    // failed and no window left open, when none does.
     Outcome runWithCpu(const engine::platform::Window::Placement& placement);
 
   private:
     // Starts a renderer for the window, or says why the renderer asked for cannot start.
-    using RendererStart =
-        std::function<std::expected<std::unique_ptr<engine::render::Renderer>, std::string>(
-            engine::platform::Window&)>;
+    using RendererStart = std::function<std::expected<std::unique_ptr<engine::render::Renderer>,
+                                                      engine::render::Renderer::StartFailure>(
+        engine::platform::Window&)>;
 
     // Prints the start line, then tries each way to start a renderer in turn, each in a window of
     // its own: a window whose renderer does not start closes before the next try, so no graphics
     // API ever reuses another's window. Plays with the first renderer that starts, until the game
-    // ends. Ends with `noRendererOutcome` when none starts.
-    Outcome runWith(const engine::platform::Window::Placement& placement,
-                    std::span<const RendererStart> rendererStarts,
-                    const Outcome& noRendererOutcome);
+    // ends, and returns how it ended; nullopt when none starts.
+    std::optional<Outcome> runWith(const engine::platform::Window::Placement& placement,
+                                   std::span<const RendererStart> rendererStarts);
 
     std::ostream* out_;
     std::ostream* err_;

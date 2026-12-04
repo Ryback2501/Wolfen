@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <expected>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 
@@ -75,6 +76,16 @@ bool deviceDrawsWithCpu(const bgfx::Caps& caps) {
     return isListedAsCpu && !isListedAsGraphicsCard;
 }
 
+// Why a renderer cannot start in a window with no handle, naming the video driver when there is
+// one.
+std::string noWindowHandleReason(const std::optional<std::string>& videoDriver) {
+    std::string reason{"the window has no handle a graphics API can draw into"};
+    if (videoDriver) {
+        reason += " (video driver '" + *videoDriver + "')";
+    }
+    return reason;
+}
+
 // bgfx's 0xRRGGBBAA form of a colour.
 std::uint32_t packedColour(Colour colour) {
     return (std::uint32_t{colour.red} << 24U) | (std::uint32_t{colour.green} << 16U) |
@@ -105,14 +116,14 @@ std::vector<GraphicsApi> BgfxRenderer::availableGraphicsApis() {
     return graphicsApis;
 }
 
-std::expected<std::unique_ptr<BgfxRenderer>, std::string>
+std::expected<std::unique_ptr<BgfxRenderer>, Renderer::StartFailure>
 BgfxRenderer::start(const platform::Window& window, std::optional<GraphicsApi> graphicsApi,
                     Device device) {
     const platform::Window::NativeHandles nativeHandles = window.nativeHandles();
     if (nativeHandles.windowHandle == nullptr) {
         // bgfx would quietly start with no window at all, so stop before touching it.
         return std::unexpected{
-            std::string{"the window has no native window handle for the renderer"}};
+            StartFailure{.reason = noWindowHandleReason(nativeHandles.videoDriver)}};
     }
 
     // Calling renderFrame() before init() makes bgfx render on this thread, with no render
@@ -144,7 +155,7 @@ BgfxRenderer::start(const platform::Window& window, std::optional<GraphicsApi> g
     setSwapChainSize(init.swapChain, window.pixelSize());
     init.reset = resetFlags;
     if (!bgfx::init(init)) {
-        return std::unexpected{std::string{"no graphics API could start"}};
+        return std::unexpected{StartFailure{}}; // bgfx gives no reason
     }
 
     // From here bgfx is running. The renderer owns it as soon as it exists, so whatever happens
@@ -163,7 +174,9 @@ BgfxRenderer::start(const platform::Window& window, std::optional<GraphicsApi> g
     renderer->drawsWithCpu_ = deviceDrawsWithCpu(*bgfx::getCaps());
     if (device == Device::Cpu && !renderer->drawsWithCpu_) {
         // bgfx falls back to a graphics card when it finds no CPU device.
-        return std::unexpected{std::string{"there is no CPU device for this graphics API"}};
+        return std::unexpected{StartFailure{
+            .reason =
+                "it started on the graphics card, and this computer has no CPU device for it"}};
     }
     fitMainViewToWindow();
     return renderer;

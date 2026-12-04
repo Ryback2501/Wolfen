@@ -52,6 +52,9 @@ class Window {
         Kind kind{};
         void* windowHandle{};      // HWND, NSWindow*, X11 Window id, or wl_surface*
         void* displayConnection{}; // X11 Display* or wl_display*; null elsewhere
+        // The video driver the window is on (for example "x11" or "offscreen"), which explains a
+        // missing window handle; nullopt when the system gives it no name.
+        std::optional<std::string> videoDriver;
     };
 
     Window() = default;
