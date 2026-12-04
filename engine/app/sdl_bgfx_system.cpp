@@ -14,13 +14,13 @@ std::vector<render::GraphicsApi> SdlBgfxSystem::availableGraphicsApis() const {
     return render::BgfxRenderer::availableGraphicsApis();
 }
 
-std::expected<std::unique_ptr<render::Renderer>, std::string>
+std::expected<std::unique_ptr<render::Renderer>, render::Renderer::StartFailure>
 SdlBgfxSystem::startRenderer(platform::Window& window,
                              std::optional<render::GraphicsApi> graphicsApi) {
     return render::BgfxRenderer::start(window, graphicsApi);
 }
 
-std::expected<std::unique_ptr<render::Renderer>, std::string>
+std::expected<std::unique_ptr<render::Renderer>, render::Renderer::StartFailure>
 SdlBgfxSystem::startCpuRenderer(platform::Window& window, render::GraphicsApi graphicsApi) {
     return render::BgfxRenderer::start(window, graphicsApi, render::BgfxRenderer::Device::Cpu);
 }

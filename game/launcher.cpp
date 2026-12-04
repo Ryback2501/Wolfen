@@ -31,6 +31,27 @@ template <typename... Lambdas> struct Overloaded : Lambdas... {
 };
 template <typename... Lambdas> Overloaded(Lambdas...) -> Overloaded<Lambdas...>;
 
+// Says that the chosen graphics API could not start, and why when the engine knows it.
+void printChosenGraphicsApiFailed(std::ostream& err, GraphicsApi graphicsApi,
+                                  const Game::ChosenGraphicsApiFailed& failure) {
+    err << "Graphics API '" << CommandLine::graphicsApiName(graphicsApi)
+        << "' could not be started on this computer";
+    if (failure.reason) {
+        err << ": " << *failure.reason;
+    }
+    err << ".\n";
+}
+
+// Says that no graphics API can draw with the CPU, then why each one tried failed, in the order
+// tried.
+void printNoCpuGraphicsApi(std::ostream& err, const Game::NoCpuGraphicsApi& failure) {
+    err << "No graphics API can draw with the CPU on this computer.\n";
+    for (const Game::CpuStartFailure& cpuStartFailure : failure.failures) {
+        err << "  " << CommandLine::graphicsApiName(cpuStartFailure.graphicsApi) << ": "
+            << cpuStartFailure.reason.value_or("it could not start") << ".\n";
+    }
+}
+
 } // namespace
 
 Launcher::Launcher(std::ostream& out, std::ostream& err, GraphicsSystem& graphicsSystem,
@@ -75,14 +96,12 @@ int Launcher::runGame(const CommandLine& commandLine) {
     // The program's exit code for each way the game can end.
     const Overloaded exitCodeAfter{
         [](const Game::Ended& /*ended*/) { return 0; },
-        [this, &graphicsApi](const Game::ChosenGraphicsApiFailed& /*failure*/) {
-            *err_ << "Graphics API '"
-                  << CommandLine::graphicsApiName(graphicsApi.value_or(GraphicsApi::Other))
-                  << "' could not be started on this computer.\n";
+        [this, &graphicsApi](const Game::ChosenGraphicsApiFailed& failure) {
+            printChosenGraphicsApiFailed(*err_, graphicsApi.value_or(GraphicsApi::Other), failure);
             return 1;
         },
-        [this](const Game::NoCpuGraphicsApi& /*failure*/) {
-            *err_ << "No graphics API can draw with the CPU on this computer.\n";
+        [this](const Game::NoCpuGraphicsApi& failure) {
+            printNoCpuGraphicsApi(*err_, failure);
             return 1;
         },
         [](const Game::CouldNotStart& /*failure*/) {

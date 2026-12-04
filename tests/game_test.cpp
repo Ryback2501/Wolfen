@@ -7,6 +7,7 @@
 #include "platform/window.hpp"
 #include "platform/window_mode.hpp"
 #include "render/graphics_api_name.hpp"
+#include "render/renderer.hpp"
 #include "runs.hpp"
 
 #include <catch2/catch_test_macros.hpp>
@@ -25,6 +26,7 @@ using wolfen::engine::platform::Window;
 using wolfen::engine::platform::WindowMode;
 using wolfen::engine::render::GraphicsApi;
 using wolfen::engine::render::GraphicsApiName;
+using wolfen::engine::render::Renderer;
 using wolfen::game::Game;
 using wolfen::tests::FakeGraphicsSystem;
 using wolfen::tests::GameRun;
@@ -129,7 +131,7 @@ TEST_CASE("A renderer that cannot start: message on stderr, the game could not s
           "closed",
           "[game][startup]") {
     FakeGraphicsSystem graphicsSystem;
-    graphicsSystem.rendererFailure = "no graphics API could start";
+    graphicsSystem.rendererFailure = Renderer::StartFailure{}; // bgfx only said it did not start
     const GameRun run{graphicsSystem};
     REQUIRE(std::holds_alternative<Game::CouldNotStart>(run.outcome()));
     REQUIRE(run.err() == "Wolfen could not start: no graphics API could start\n");
@@ -195,7 +197,8 @@ TEST_CASE("Given no graphics API, the game lets the engine choose", "[game][grap
 TEST_CASE("A given graphics API that fails to start: reported, nothing printed, window closed",
           "[game][graphics-api][startup]") {
     FakeGraphicsSystem graphicsSystem;
-    graphicsSystem.rendererFailure = "the device could not be created";
+    graphicsSystem.rendererFailure =
+        Renderer::StartFailure{.reason = "the window has no handle a graphics API can draw into"};
     const GameRun run{graphicsSystem, GraphicsApi::Vulkan};
     REQUIRE(std::holds_alternative<Game::ChosenGraphicsApiFailed>(run.outcome()));
     REQUIRE(run.out() == versionLine()); // the start line comes before the failure

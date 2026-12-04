@@ -6,6 +6,8 @@
 
 #include <algorithm>
 #include <array>
+#include <expected>
+#include <iterator>
 #include <memory>
 #include <optional>
 #include <ostream>
@@ -33,6 +35,17 @@ constexpr Colour backgroundColour{.red = 0x64, .green = 0x95, .blue = 0xED, .alp
 // The graphics APIs that can draw with the CPU, in the order runWithCpu() tries them.
 constexpr std::array cpuGraphicsApis{GraphicsApi::Vulkan, GraphicsApi::Direct3D11,
                                      GraphicsApi::Direct3D12};
+
+// Says that the game could not start with the best graphics API for this computer, and why when
+// the engine knows it.
+void printNoGraphicsApiStarted(std::ostream& err, const Renderer::StartFailure& failure) {
+    err << "Wolfen could not start: ";
+    if (failure.reason) {
+        err << *failure.reason << ".\n";
+    } else {
+        err << "no graphics API could start\n";
+    }
+}
 
 // Whether the event ends the game: the window's close button, or Esc.
 bool isQuit(Window::Event event) {
@@ -107,37 +120,56 @@ std::string Game::name() {
 Game::Outcome Game::run(std::optional<GraphicsApi> graphicsApi,
                         const Window::Placement& placement) {
     const std::array<RendererStart, 1> rendererStarts{[this, graphicsApi](Window& window) {
-        auto renderer = graphicsSystem_->startRenderer(window, graphicsApi);
-        if (!renderer && !graphicsApi) {
-            // The best graphics API for this computer failed: the game cannot start.
-            *err_ << "Wolfen could not start: " << renderer.error() << '\n';
-        }
-        return renderer;
+        return graphicsSystem_->startRenderer(window, graphicsApi);
     }};
-    return runWith(placement, rendererStarts,
-                   graphicsApi ? Outcome{ChosenGraphicsApiFailed{}} : Outcome{CouldNotStart{}});
+    std::expected<Outcome, std::vector<Renderer::StartFailure>> outcomeOrFailures =
+        runWith(placement, rendererStarts);
+    if (outcomeOrFailures) {
+        return *std::move(outcomeOrFailures);
+    }
+    const Renderer::StartFailure& failure = outcomeOrFailures.error().front(); // the only try
+    if (graphicsApi) {
+        return ChosenGraphicsApiFailed{.reason = failure.reason};
+    }
+    // The best graphics API for this computer failed: the game cannot start.
+    printNoGraphicsApiStarted(*err_, failure);
+    return CouldNotStart{};
 }
 
 Game::Outcome Game::runWithCpu(const Window::Placement& placement) {
     const std::vector<GraphicsApi> availableGraphicsApis = graphicsSystem_->availableGraphicsApis();
+    std::vector<GraphicsApi> triedGraphicsApis;
     std::vector<RendererStart> rendererStarts;
     for (const GraphicsApi graphicsApi : cpuGraphicsApis) {
         if (std::ranges::find(availableGraphicsApis, graphicsApi) == availableGraphicsApis.end()) {
             continue;
         }
         // When this one has no CPU device, the next one is tried.
+        triedGraphicsApis.push_back(graphicsApi);
         rendererStarts.emplace_back([this, graphicsApi](Window& window) {
             return graphicsSystem_->startCpuRenderer(window, graphicsApi);
         });
     }
-    return runWith(placement, rendererStarts, NoCpuGraphicsApi{});
+    std::expected<Outcome, std::vector<Renderer::StartFailure>> outcomeOrFailures =
+        runWith(placement, rendererStarts);
+    if (outcomeOrFailures) {
+        return *std::move(outcomeOrFailures);
+    }
+    // runWith gives one failure for each graphics API tried, in the same order.
+    NoCpuGraphicsApi noCpuGraphicsApi;
+    std::ranges::transform(
+        triedGraphicsApis, outcomeOrFailures.error(), std::back_inserter(noCpuGraphicsApi.failures),
+        [](GraphicsApi graphicsApi, const Renderer::StartFailure& failure) {
+            return CpuStartFailure{.graphicsApi = graphicsApi, .reason = failure.reason};
+        });
+    return noCpuGraphicsApi;
 }
 
-Game::Outcome Game::runWith(const Window::Placement& placement,
-                            std::span<const RendererStart> rendererStarts,
-                            const Outcome& noRendererOutcome) {
+std::expected<Game::Outcome, std::vector<Renderer::StartFailure>>
+Game::runWith(const Window::Placement& placement, std::span<const RendererStart> rendererStarts) {
     const std::string title = name();
     *out_ << title << '\n' << std::flush; // flushed, so it shows before the window opens
+    std::vector<Renderer::StartFailure> failures;
     try {
         for (const RendererStart& rendererStart : rendererStarts) {
             // Declared in this order so the renderer is destroyed before the window it draws into.
@@ -147,6 +179,7 @@ Game::Outcome Game::runWith(const Window::Placement& placement,
                                                              .placement = placement});
             auto startedRenderer = rendererStart(*window);
             if (!startedRenderer) {
+                failures.push_back(std::move(startedRenderer).error());
                 continue; // its window closes here, before the next try opens a new one
             }
             const std::unique_ptr<Renderer> renderer = std::move(*startedRenderer);
@@ -160,7 +193,7 @@ Game::Outcome Game::runWith(const Window::Placement& placement,
         *err_ << "Wolfen could not start: " << error.what() << '\n';
         return CouldNotStart{};
     }
-    return noRendererOutcome;
+    return std::unexpected{std::move(failures)};
 }
 
 } // namespace wolfen::game

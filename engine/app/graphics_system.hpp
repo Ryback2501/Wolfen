@@ -8,7 +8,6 @@
 #include <expected>
 #include <memory>
 #include <optional>
-#include <string>
 #include <vector>
 
 namespace wolfen::engine::app {
@@ -33,12 +32,12 @@ class GraphicsSystem {
     // Starts a renderer on the given graphics API and no other one, or on the best one for this
     // computer (falling back to another if it fails) when none is given. Returns the renderer, or
     // why it could not start. The renderer must be destroyed before the window it draws into.
-    virtual std::expected<std::unique_ptr<render::Renderer>, std::string>
+    virtual std::expected<std::unique_ptr<render::Renderer>, render::Renderer::StartFailure>
     startRenderer(platform::Window& window, std::optional<render::GraphicsApi> graphicsApi) = 0;
     // Starts a renderer on the given graphics API, on a CPU device (a software rasterizer) and
     // nowhere else. Returns the renderer, or why it could not start, including when it would start
     // on a graphics card instead.
-    virtual std::expected<std::unique_ptr<render::Renderer>, std::string>
+    virtual std::expected<std::unique_ptr<render::Renderer>, render::Renderer::StartFailure>
     startCpuRenderer(platform::Window& window, render::GraphicsApi graphicsApi) = 0;
 };
 

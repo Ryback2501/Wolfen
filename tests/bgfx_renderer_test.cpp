@@ -2,28 +2,47 @@
 #include "render/bgfx_renderer.hpp"
 
 #include <catch2/catch_test_macros.hpp>
-#include <catch2/matchers/catch_matchers_string.hpp>
 
 #include <algorithm>
+#include <optional>
 #include <vector>
 
-using Catch::Matchers::ContainsSubstring;
 using wolfen::engine::Size;
 using wolfen::engine::render::BgfxRenderer;
 using wolfen::engine::render::GraphicsApi;
 using wolfen::tests::FakeWindow;
 using wolfen::tests::GraphicsRecord;
 
-TEST_CASE("The renderer refuses a window without a native handle, before starting bgfx",
+TEST_CASE("The renderer refuses a window without a native handle, before starting bgfx, and says "
+          "so without a video driver when the system names none",
           "[renderer][startup]") {
     // A window on an unexpected video driver hands out no handle; without this check bgfx would
     // quietly start with no window at all.
     GraphicsRecord record;
-    const FakeWindow window{
-        record, {}, Size{.width = 1280, .height = 720}, Size{.width = 1280, .height = 720}};
+    const FakeWindow window{record,
+                            {.events = {},
+                             .pixelSize = Size{.width = 1280, .height = 720},
+                             .sizeAfterResize = Size{.width = 1280, .height = 720},
+                             .screen = std::nullopt,
+                             .videoDriver = std::nullopt}};
     const auto renderer = BgfxRenderer::start(window);
     REQUIRE_FALSE(renderer.has_value());
-    REQUIRE_THAT(renderer.error(), ContainsSubstring("no native window handle"));
+    REQUIRE(renderer.error().reason == "the window has no handle a graphics API can draw into");
+}
+
+TEST_CASE("A window without a native handle: the reason names the video driver the system chose",
+          "[renderer][startup]") {
+    GraphicsRecord record;
+    const FakeWindow window{record,
+                            {.events = {},
+                             .pixelSize = Size{.width = 1280, .height = 720},
+                             .sizeAfterResize = Size{.width = 1280, .height = 720},
+                             .screen = std::nullopt,
+                             .videoDriver = "offscreen"}};
+    const auto renderer = BgfxRenderer::start(window, GraphicsApi::Vulkan);
+    REQUIRE_FALSE(renderer.has_value());
+    REQUIRE(renderer.error().reason ==
+            "the window has no handle a graphics API can draw into (video driver 'offscreen')");
 }
 
 TEST_CASE("Outside Windows, Direct3D is never reported as available", "[renderer]") {

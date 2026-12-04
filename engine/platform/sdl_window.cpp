@@ -27,6 +27,15 @@ std::string sdlError(std::string_view whatFailed) {
     return std::string{whatFailed} + ": " + SDL_GetError();
 }
 
+// The video driver SDL chose (for example "x11"), or nullopt when SDL gives no name.
+std::optional<std::string> currentVideoDriver() {
+    const char* const videoDriver = SDL_GetCurrentVideoDriver();
+    if (videoDriver == nullptr) {
+        return std::nullopt;
+    }
+    return std::string{videoDriver};
+}
+
 // Adds the Window::Event an SDL event stands for, if any.
 void addWindowEvent(const SDL_Event& event, std::vector<Window::Event>& events) {
     switch (event.type) {
@@ -239,27 +248,31 @@ std::optional<Screen> SdlWindow::screen() const {
 
 Window::NativeHandles SdlWindow::nativeHandles() const {
     const SDL_PropertiesID properties = SDL_GetWindowProperties(sdlWindow_);
+    std::optional<std::string> videoDriver = currentVideoDriver();
 #ifdef _WIN32
     return {.kind = Window::NativeHandles::Kind::Windows,
             .windowHandle =
                 SDL_GetPointerProperty(properties, SDL_PROP_WINDOW_WIN32_HWND_POINTER, nullptr),
-            .displayConnection = nullptr};
+            .displayConnection = nullptr,
+            .videoDriver = std::move(videoDriver)};
 #elifdef __APPLE__
     return {.kind = Window::NativeHandles::Kind::Cocoa,
             .windowHandle =
                 SDL_GetPointerProperty(properties, SDL_PROP_WINDOW_COCOA_WINDOW_POINTER, nullptr),
-            .displayConnection = nullptr};
+            .displayConnection = nullptr,
+            .videoDriver = std::move(videoDriver)};
 #else
-    const std::string_view videoDriver{SDL_GetCurrentVideoDriver()};
     if (videoDriver == "wayland") {
         return {.kind = Window::NativeHandles::Kind::Wayland,
                 .windowHandle = SDL_GetPointerProperty(
                     properties, SDL_PROP_WINDOW_WAYLAND_SURFACE_POINTER, nullptr),
                 .displayConnection = SDL_GetPointerProperty(
-                    properties, SDL_PROP_WINDOW_WAYLAND_DISPLAY_POINTER, nullptr)};
+                    properties, SDL_PROP_WINDOW_WAYLAND_DISPLAY_POINTER, nullptr),
+                .videoDriver = std::move(videoDriver)};
     }
     if (videoDriver != "x11") {
-        return {}; // an unexpected video driver: no handle a renderer could use
+        // An unexpected video driver: no handle a renderer could use.
+        return {.videoDriver = std::move(videoDriver)};
     }
     // An X11 window is a number, which the renderer expects in a pointer-sized handle.
     const auto x11Window = static_cast<std::uintptr_t>(
@@ -267,7 +280,8 @@ Window::NativeHandles SdlWindow::nativeHandles() const {
     return {.kind = Window::NativeHandles::Kind::X11,
             .windowHandle = std::bit_cast<void*>(x11Window),
             .displayConnection =
-                SDL_GetPointerProperty(properties, SDL_PROP_WINDOW_X11_DISPLAY_POINTER, nullptr)};
+                SDL_GetPointerProperty(properties, SDL_PROP_WINDOW_X11_DISPLAY_POINTER, nullptr),
+            .videoDriver = std::move(videoDriver)};
 #endif
 }
 

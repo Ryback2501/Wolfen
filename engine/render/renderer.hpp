@@ -4,6 +4,8 @@
 #include "core/colour.hpp"
 #include "core/size.hpp"
 
+#include <optional>
+#include <string>
 #include <string_view>
 
 namespace wolfen::engine::render {
@@ -11,6 +13,13 @@ namespace wolfen::engine::render {
 // Draws into one window. Rendering is possible for as long as the object lives.
 class Renderer {
   public:
+    // Why a renderer could not start.
+    struct StartFailure {
+        // What went wrong, when Wolfen knows it; nullopt when the rendering library only said it
+        // did not start.
+        std::optional<std::string> reason;
+    };
+
     Renderer() = default;
     Renderer(const Renderer&) = delete;
     Renderer& operator=(const Renderer&) = delete;

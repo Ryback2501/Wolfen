@@ -8,11 +8,13 @@
 #include "platform/screen.hpp"
 #include "platform/window.hpp"
 #include "render/graphics_api_name.hpp"
+#include "render/renderer.hpp"
 
 #include <algorithm>
 #include <deque>
 #include <expected>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <sstream>
@@ -38,16 +40,24 @@ struct GraphicsRecord {
     std::string outputWhenWindowOpened; // what the game had printed when it opened the window
 };
 
-// A window with no screen: it hands out the events it was given, one batch per poll, and asks to
-// close once they run out so a test can never loop forever.
+// A window that needs no screen: it hands out the events it was given, one batch per poll, and asks
+// to close once they run out so a test can never loop forever. It has no native handle, and reports
+// the screen and video driver it was given, if any.
 class FakeWindow final : public engine::platform::Window {
   public:
-    FakeWindow(GraphicsRecord& record,
-               std::deque<std::vector<engine::platform::Window::Event>> events,
-               engine::Size pixelSize, engine::Size sizeAfterResize,
-               std::optional<engine::platform::Screen> screen = std::nullopt)
-        : record_{&record}, events_{std::move(events)}, pixelSize_{pixelSize},
-          sizeAfterResize_{sizeAfterResize}, screen_{std::move(screen)} {}
+    // What the fake window hands out and reports.
+    struct Setup {
+        std::deque<std::vector<engine::platform::Window::Event>> events; // one batch per poll
+        engine::Size pixelSize;                                          // when the window opens
+        engine::Size sizeAfterResize;                   // from the first Resized event on
+        std::optional<engine::platform::Screen> screen; // nullopt when the system cannot say
+        std::optional<std::string> videoDriver;         // nullopt when the system names none
+    };
+
+    FakeWindow(GraphicsRecord& record, Setup setup)
+        : record_{&record}, events_{std::move(setup.events)}, pixelSize_{setup.pixelSize},
+          sizeAfterResize_{setup.sizeAfterResize}, screen_{std::move(setup.screen)},
+          videoDriver_{std::move(setup.videoDriver)} {}
     FakeWindow(const FakeWindow&) = delete;
     FakeWindow& operator=(const FakeWindow&) = delete;
     FakeWindow(FakeWindow&&) = delete;
@@ -86,7 +96,7 @@ class FakeWindow final : public engine::platform::Window {
         return screen_;
     }
     [[nodiscard]] engine::platform::Window::NativeHandles nativeHandles() const override {
-        return {};
+        return {.videoDriver = videoDriver_};
     }
 
   private:
@@ -95,6 +105,7 @@ class FakeWindow final : public engine::platform::Window {
     engine::Size pixelSize_;
     engine::Size sizeAfterResize_;
     std::optional<engine::platform::Screen> screen_;
+    std::optional<std::string> videoDriver_;
 };
 
 // A renderer that draws nothing and records every frame.
@@ -149,11 +160,15 @@ class FakeGraphicsSystem final : public engine::app::GraphicsSystem {
     bool rendererDrawsWithCpu{false}; // whether startRenderer() ends up on a CPU device
     // The graphics APIs that can start on a CPU device; startCpuRenderer() fails for the others.
     std::vector<engine::render::GraphicsApi> cpuGraphicsApis;
+    // Why startCpuRenderer() fails for a graphics API that cannot start on a CPU device; one not
+    // listed here fails with no reason, as when bgfx only says it did not start.
+    std::map<engine::render::GraphicsApi, std::string> cpuFailureReasons;
     // The screen the window is on, as the system knows it; nullopt when the system cannot say.
     std::optional<engine::platform::Screen> screen{
         engine::platform::Screen{.name = "Fake screen", .position = std::nullopt}};
-    std::optional<std::string> windowFailure;   // when set, openWindow() fails with it
-    std::optional<std::string> rendererFailure; // when set, startRenderer() fails with it
+    std::optional<std::string> windowFailure; // when set, openWindow() fails with it
+    // When set, startRenderer() fails with it.
+    std::optional<engine::render::Renderer::StartFailure> rendererFailure;
     std::vector<engine::render::GraphicsApi> availableGraphicsApisOnThisComputer{
         engine::render::GraphicsApi::Vulkan, engine::render::GraphicsApi::OpenGL};
     const std::ostringstream* watchedOutput{}; // when set, recorded when the window opens
@@ -173,11 +188,15 @@ class FakeGraphicsSystem final : public engine::app::GraphicsSystem {
         if (windowFailure) {
             throw engine::StartupError{*windowFailure};
         }
-        return std::make_unique<FakeWindow>(record, std::move(events), pixelSize, sizeAfterResize,
-                                            screen);
+        return std::make_unique<FakeWindow>(record,
+                                            FakeWindow::Setup{.events = std::move(events),
+                                                              .pixelSize = pixelSize,
+                                                              .sizeAfterResize = sizeAfterResize,
+                                                              .screen = screen,
+                                                              .videoDriver = std::nullopt});
     }
 
-    std::expected<std::unique_ptr<engine::render::Renderer>, std::string>
+    std::expected<std::unique_ptr<engine::render::Renderer>, engine::render::Renderer::StartFailure>
     startRenderer(engine::platform::Window& /*window*/,
                   std::optional<engine::render::GraphicsApi> graphicsApi) override {
         record.requestedGraphicsApi = graphicsApi;
@@ -191,13 +210,17 @@ class FakeGraphicsSystem final : public engine::app::GraphicsSystem {
                                             .duringFrame = duringFrame});
     }
 
-    std::expected<std::unique_ptr<engine::render::Renderer>, std::string>
+    std::expected<std::unique_ptr<engine::render::Renderer>, engine::render::Renderer::StartFailure>
     startCpuRenderer(engine::platform::Window& /*window*/,
                      engine::render::GraphicsApi graphicsApi) override {
         record.steps.emplace_back("start CPU renderer");
         record.triedCpuGraphicsApis.push_back(graphicsApi);
         if (std::ranges::find(cpuGraphicsApis, graphicsApi) == cpuGraphicsApis.end()) {
-            return std::unexpected{std::string{"no CPU device"}};
+            const auto reason = cpuFailureReasons.find(graphicsApi);
+            return std::unexpected{engine::render::Renderer::StartFailure{
+                .reason = reason == cpuFailureReasons.end()
+                              ? std::nullopt
+                              : std::optional<std::string>{reason->second}}};
         }
         return std::make_unique<FakeRenderer>(
             record,
