@@ -21,9 +21,7 @@ using engine::Size;
 using engine::StartupError;
 using engine::Version;
 using engine::app::GraphicsSystem;
-using engine::platform::Screen;
 using engine::platform::Window;
-using engine::platform::WindowMode;
 using engine::render::GraphicsApi;
 using engine::render::Renderer;
 
@@ -45,16 +43,8 @@ std::string Game::name() {
     return "Wolfen " + std::string{Version::current().text()};
 }
 
-Game::Outcome Game::run() {
-    return run(std::nullopt, WindowMode::Windowed, std::nullopt);
-}
-
-const std::optional<Screen>& Game::screenAtQuit() const {
-    return screenAtQuit_;
-}
-
-Game::Outcome Game::run(std::optional<GraphicsApi> graphicsApi, WindowMode windowMode,
-                        const std::optional<Screen>& screen) {
+Game::Outcome Game::run(std::optional<GraphicsApi> graphicsApi,
+                        const Window::Placement& placement) {
     const std::array<RendererStart, 1> rendererStarts{[this, graphicsApi](Window& window) {
         auto renderer = graphicsSystem_->startRenderer(window, graphicsApi);
         if (!renderer && !graphicsApi) {
@@ -63,11 +53,11 @@ Game::Outcome Game::run(std::optional<GraphicsApi> graphicsApi, WindowMode windo
         }
         return renderer;
     }};
-    return runWith(windowMode, screen, rendererStarts,
-                   graphicsApi ? Outcome::ChosenGraphicsApiFailed : Outcome::CouldNotStart);
+    return runWith(placement, rendererStarts,
+                   graphicsApi ? Outcome{ChosenGraphicsApiFailed{}} : Outcome{CouldNotStart{}});
 }
 
-Game::Outcome Game::runWithCpu(WindowMode windowMode, const std::optional<Screen>& screen) {
+Game::Outcome Game::runWithCpu(const Window::Placement& placement) {
     const std::vector<GraphicsApi> availableGraphicsApis = graphicsSystem_->availableGraphicsApis();
     std::vector<RendererStart> rendererStarts;
     for (const GraphicsApi graphicsApi : cpuGraphicsApis) {
@@ -79,22 +69,21 @@ Game::Outcome Game::runWithCpu(WindowMode windowMode, const std::optional<Screen
             return graphicsSystem_->startCpuRenderer(window, graphicsApi);
         });
     }
-    return runWith(windowMode, screen, rendererStarts, Outcome::NoCpuGraphicsApi);
+    return runWith(placement, rendererStarts, NoCpuGraphicsApi{});
 }
 
-Game::Outcome Game::runWith(WindowMode windowMode, const std::optional<Screen>& screen,
+Game::Outcome Game::runWith(const Window::Placement& placement,
                             std::span<const RendererStart> rendererStarts,
-                            Outcome noRendererOutcome) {
+                            const Outcome& noRendererOutcome) {
     const std::string title = name();
     *out_ << title << '\n' << std::flush; // flushed, so it shows before the window opens
     try {
         for (const RendererStart& rendererStart : rendererStarts) {
             // Declared in this order so the renderer is destroyed before the window it draws into.
-            const auto window = graphicsSystem_->openWindow(
-                {.title = title,
-                 .windowedSize = windowSize,
-                 .isResizable = true,
-                 .placement = {.windowMode = windowMode, .screen = screen}});
+            const auto window = graphicsSystem_->openWindow({.title = title,
+                                                             .windowedSize = windowSize,
+                                                             .isResizable = true,
+                                                             .placement = placement});
             auto startedRenderer = rendererStart(*window);
             if (!startedRenderer) {
                 continue; // its window closes here, before the next try opens a new one
@@ -104,12 +93,11 @@ Game::Outcome Game::runWith(WindowMode windowMode, const std::optional<Screen>& 
             window->setTitle(title + " (" + std::string{renderer->displayName()} +
                              std::string{softwareSuffix} + ")");
             play(*window, *renderer);
-            screenAtQuit_ = window->screen(); // while the window is still open
-            return Outcome::Ended;
+            return Ended{.screenAtQuit = window->screen()}; // while the window is still open
         }
     } catch (const StartupError& error) {
         *err_ << "Wolfen could not start: " << error.what() << '\n';
-        return Outcome::CouldNotStart;
+        return CouldNotStart{};
     }
     return noRendererOutcome;
 }

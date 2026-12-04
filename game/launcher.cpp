@@ -2,6 +2,7 @@
 
 #include "command_line.hpp"
 #include "game.hpp"
+#include "platform/window.hpp"
 
 #include <cstddef>
 #include <exception>
@@ -11,13 +12,26 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace wolfen::game {
 
 using engine::app::GraphicsSystem;
 using engine::platform::Screen;
+using engine::platform::Window;
 using engine::render::GraphicsApi;
+
+namespace {
+
+// One callable made of the given lambdas: std::visit calls the one that takes the kind of value
+// it finds, and the code does not compile while a kind has none.
+template <typename... Lambdas> struct Overloaded : Lambdas... {
+    using Lambdas::operator()...;
+};
+template <typename... Lambdas> Overloaded(Lambdas...) -> Overloaded<Lambdas...>;
+
+} // namespace
 
 Launcher::Launcher(std::ostream& out, std::ostream& err, GraphicsSystem& graphicsSystem,
                    SettingsFile settingsFile)
@@ -41,34 +55,41 @@ int Launcher::run(std::span<const std::string_view> words) {
     case CommandLine::Action::Run:
         break;
     }
+    return runGame(commandLine);
+}
 
-    // Read only now, just before the window opens: the screen to open on.
-    const std::optional<Screen> screen = settingsFile_.screen();
-
+int Launcher::runGame(const CommandLine& commandLine) {
+    // The settings file is read only now, just before the window opens: the screen to open on.
+    const Window::Placement placement{.windowMode = commandLine.windowMode(),
+                                      .screen = settingsFile_.screen()};
     const std::optional<GraphicsApi> graphicsApi = commandLine.graphicsApi();
     Game game{*out_, *err_, *graphicsSystem_};
-    const Game::Outcome outcome = commandLine.isSoftwareAsked()
-                                      ? game.runWithCpu(commandLine.windowMode(), screen)
-                                      : game.run(graphicsApi, commandLine.windowMode(), screen);
-    switch (outcome) {
-    case Game::Outcome::Ended:
-        // An unknown screen is not saved, so the one saved before is kept.
-        if (const std::optional<Screen>& screenAtQuit = game.screenAtQuit()) {
-            saveScreen(*screenAtQuit);
-        }
-        return 0;
-    case Game::Outcome::ChosenGraphicsApiFailed:
-        *err_ << "Graphics API '"
-              << CommandLine::graphicsApiName(graphicsApi.value_or(GraphicsApi::Other))
-              << "' could not be started on this computer.\n";
-        return 1;
-    case Game::Outcome::NoCpuGraphicsApi:
-        *err_ << "No graphics API can draw with the CPU on this computer.\n";
-        return 1;
-    case Game::Outcome::CouldNotStart:
-        break; // the game has already said why
-    }
-    return 1;
+    const Game::Outcome outcome = commandLine.isSoftwareAsked() ? game.runWithCpu(placement)
+                                                                : game.run(graphicsApi, placement);
+    // The program's exit code for each way the game can end.
+    const Overloaded exitCodeAfter{
+        [this](const Game::Ended& ended) {
+            // An unknown screen is not saved, so the one saved before is kept.
+            if (ended.screenAtQuit) {
+                saveScreen(*ended.screenAtQuit);
+            }
+            return 0;
+        },
+        [this, &graphicsApi](const Game::ChosenGraphicsApiFailed& /*failure*/) {
+            *err_ << "Graphics API '"
+                  << CommandLine::graphicsApiName(graphicsApi.value_or(GraphicsApi::Other))
+                  << "' could not be started on this computer.\n";
+            return 1;
+        },
+        [this](const Game::NoCpuGraphicsApi& /*failure*/) {
+            *err_ << "No graphics API can draw with the CPU on this computer.\n";
+            return 1;
+        },
+        [](const Game::CouldNotStart& /*failure*/) {
+            return 1; // the game has already said why
+        },
+    };
+    return std::visit(exitCodeAfter, outcome);
 }
 
 void Launcher::saveScreen(const Screen& screen) const {
