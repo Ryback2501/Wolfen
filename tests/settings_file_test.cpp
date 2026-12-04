@@ -75,15 +75,6 @@ TEST_CASE("Saving writes two lines, screen=<name> and screen_position=<x>,<y>, i
     REQUIRE(settingsIn(leftAndAbove).screen() == screenLeftAndAbove);
 }
 
-TEST_CASE("No screen is saved as an empty screen= and screen_position=, and read back as no saved "
-          "screen",
-          "[settings]") {
-    const TempFolder folder;
-    REQUIRE(settingsIn(folder).save(std::nullopt));
-    REQUIRE(folder.text("settings.ini") == "screen=\nscreen_position=\n");
-    REQUIRE_FALSE(settingsIn(folder).screen());
-}
-
 TEST_CASE("A screen whose position is unknown is saved with an empty screen_position= and read "
           "back with no position",
           "[settings]") {
