@@ -64,8 +64,6 @@ class Game {
     Outcome runWith(const engine::platform::Window::Placement& placement,
                     std::span<const RendererStart> rendererStarts,
                     const Outcome& noRendererOutcome);
-    // The main loop: handles the window's events and draws a frame, until the game should end.
-    static void play(engine::platform::Window& window, engine::render::Renderer& renderer);
 
     std::ostream* out_;
     std::ostream* err_;
