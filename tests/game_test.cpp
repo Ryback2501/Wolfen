@@ -1,7 +1,9 @@
 #include "core/colour.hpp"
+#include "core/point.hpp"
 #include "core/version.hpp"
 #include "fake_graphics.hpp"
 #include "game.hpp"
+#include "platform/screen.hpp"
 #include "platform/window.hpp"
 #include "platform/window_mode.hpp"
 #include "render/graphics_api_name.hpp"
@@ -15,8 +17,10 @@
 #include <vector>
 
 using wolfen::engine::Colour;
+using wolfen::engine::Point;
 using wolfen::engine::Size;
 using wolfen::engine::Version;
+using wolfen::engine::platform::Screen;
 using wolfen::engine::platform::Window;
 using wolfen::engine::platform::WindowMode;
 using wolfen::engine::render::GraphicsApi;
@@ -76,6 +80,21 @@ TEST_CASE("Esc ends the game", "[game]") {
     const GameRun run{graphicsSystem};
     REQUIRE(std::holds_alternative<Game::Ended>(run.outcome()));
     REQUIRE(graphicsSystem.record.frameColours.size() == 1);
+}
+
+TEST_CASE("A normal end carries the screen the window was on at quit, or none when the system "
+          "cannot say",
+          "[game]") {
+    FakeGraphicsSystem graphicsSystem;
+    graphicsSystem.screen = Screen{.name = "HDMI-2", .position = Point{.x = 1920, .y = 0}};
+    const GameRun run{graphicsSystem};
+    REQUIRE(std::get<Game::Ended>(run.outcome()).screenAtQuit ==
+            Screen{.name = "HDMI-2", .position = Point{.x = 1920, .y = 0}});
+
+    FakeGraphicsSystem unknownScreen;
+    unknownScreen.screen = std::nullopt;
+    const GameRun unknownRun{unknownScreen};
+    REQUIRE_FALSE(std::get<Game::Ended>(unknownRun.outcome()).screenAtQuit);
 }
 
 TEST_CASE("Resizing the window gives the renderer the new size in pixels", "[game]") {
