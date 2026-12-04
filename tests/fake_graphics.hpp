@@ -40,9 +40,9 @@ struct GraphicsRecord {
     std::string outputWhenWindowOpened; // what the game had printed when it opened the window
 };
 
-// A window with no screen: it hands out the events it was given, one batch per poll, and asks to
-// close once they run out so a test can never loop forever. It has no native handle; it reports
-// the video driver it was given, if any.
+// A window that needs no screen: it hands out the events it was given, one batch per poll, and asks
+// to close once they run out so a test can never loop forever. It has no native handle, and reports
+// the screen and video driver it was given, if any.
 class FakeWindow final : public engine::platform::Window {
   public:
     // What the fake window hands out and reports.
