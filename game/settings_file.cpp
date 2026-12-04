@@ -24,6 +24,8 @@ namespace {
 
 // The file's name, in the game's folder.
 constexpr std::string_view fileName = "settings.ini";
+// What a save writes first, next to it: the file's name with this ending.
+constexpr std::string_view temporaryFileEnding = ".tmp";
 
 // The starts of the lines that hold the screen's name and its position.
 constexpr std::string_view screenNameKey = "screen=";
@@ -91,6 +93,28 @@ std::error_code systemReason() {
     return {errno, std::generic_category()};
 }
 
+// Writes the screen's two lines to the file at this path, in place of what was there, or gives
+// the system's reason when it could not (empty when the system gave none).
+std::expected<void, std::error_code> writeScreen(const std::filesystem::path& path,
+                                                 const Screen& screen) {
+    errno = 0;
+    std::ofstream file{path};
+    if (!file.is_open()) {
+        return std::unexpected{systemReason()};
+    }
+    file << screenNameKey << screen.name << '\n' << screenPositionKey;
+    if (screen.position) {
+        file << screen.position->x << ',' << screen.position->y;
+    }
+    file << '\n';
+    errno = 0;
+    file.close(); // the lines reach the file here, so a failed write shows here too
+    if (file.fail()) {
+        return std::unexpected{systemReason()};
+    }
+    return {};
+}
+
 // The settings file's full path in the game's folder, or the reason the folder is unknown.
 std::expected<std::filesystem::path, std::string>
 settingsFilePath(const std::expected<std::filesystem::path, std::string>& gameFolder) {
@@ -131,20 +155,19 @@ std::expected<void, std::string> SettingsFile::save(const Screen& screen) const 
     if (!path_) {
         return std::unexpected{unknownFolderError(path_.error())};
     }
-    errno = 0;
-    std::ofstream file{*path_}; // replaces what was there
-    if (!file.is_open()) {
-        return std::unexpected{settingsSaveError(*path_, systemReason())};
+    // Written next to it first, then swapped in at once, so settings.ini is never left empty or
+    // half-written when the game is killed or crashes while saving. A power cut right after can
+    // still empty it: the swap may reach the disk before the new file's contents (#80).
+    std::filesystem::path temporaryPath = *path_;
+    temporaryPath += temporaryFileEnding;
+    const std::expected<void, std::error_code> written = writeScreen(temporaryPath, screen);
+    if (!written) {
+        return std::unexpected{settingsSaveError(*path_, written.error())};
     }
-    file << screenNameKey << screen.name << '\n' << screenPositionKey;
-    if (screen.position) {
-        file << screen.position->x << ',' << screen.position->y;
-    }
-    file << '\n';
-    errno = 0;
-    file.close(); // the lines reach the file here, so a failed write shows here too
-    if (file.fail()) {
-        return std::unexpected{settingsSaveError(*path_, systemReason())};
+    std::error_code swapReason;
+    std::filesystem::rename(temporaryPath, *path_, swapReason); // replaces settings.ini
+    if (swapReason) {
+        return std::unexpected{settingsSaveError(*path_, swapReason)};
     }
     return {};
 }
