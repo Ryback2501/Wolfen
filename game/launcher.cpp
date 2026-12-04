@@ -66,15 +66,15 @@ int Launcher::runGame(const CommandLine& commandLine) {
     Game game{*out_, *err_, *graphicsSystem_};
     const Game::Outcome outcome = commandLine.isSoftwareAsked() ? game.runWithCpu(placement)
                                                                 : game.run(graphicsApi, placement);
+    // After a normal quit the screen is saved; an unknown one is not, so the one saved before is
+    // kept.
+    if (const auto* ended = std::get_if<Game::Ended>(&outcome);
+        ended != nullptr && ended->screenAtQuit) {
+        saveScreen(*ended->screenAtQuit);
+    }
     // The program's exit code for each way the game can end.
     const Overloaded exitCodeAfter{
-        [this](const Game::Ended& ended) {
-            // An unknown screen is not saved, so the one saved before is kept.
-            if (ended.screenAtQuit) {
-                saveScreen(*ended.screenAtQuit);
-            }
-            return 0;
-        },
+        [](const Game::Ended& /*ended*/) { return 0; },
         [this, &graphicsApi](const Game::ChosenGraphicsApiFailed& /*failure*/) {
             *err_ << "Graphics API '"
                   << CommandLine::graphicsApiName(graphicsApi.value_or(GraphicsApi::Other))

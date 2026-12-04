@@ -49,7 +49,7 @@ class MainLoop {
     // Runs until the player quits. The events that came before the quit are still handled.
     void run() {
         while (true) {
-            const std::vector<Window::Event> events = nextEvents();
+            const std::vector<Window::Event> events = takeEvents();
             const auto quitEvent = std::ranges::find_if(events, isQuit);
             std::ranges::for_each(events.begin(), quitEvent,
                                   [this](Window::Event event) { handle(event); });
@@ -63,9 +63,9 @@ class MainLoop {
     }
 
   private:
-    // The window's next events. A hidden window is not drawn, so for one the game sleeps until
-    // something happens instead of spinning.
-    std::vector<Window::Event> nextEvents() {
+    // Takes the window's next events. A hidden window is not drawn, so for one the game sleeps
+    // until something happens instead of spinning.
+    std::vector<Window::Event> takeEvents() {
         return isVisible_ ? window_->pollEvents() : window_->waitEvents();
     }
 
