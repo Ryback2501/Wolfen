@@ -21,9 +21,7 @@ using engine::Size;
 using engine::StartupError;
 using engine::Version;
 using engine::app::GraphicsSystem;
-using engine::platform::Screen;
 using engine::platform::Window;
-using engine::platform::WindowMode;
 using engine::render::GraphicsApi;
 using engine::render::Renderer;
 
@@ -36,6 +34,67 @@ constexpr Colour backgroundColour{.red = 0x64, .green = 0x95, .blue = 0xED, .alp
 constexpr std::array cpuGraphicsApis{GraphicsApi::Vulkan, GraphicsApi::Direct3D11,
                                      GraphicsApi::Direct3D12};
 
+// Whether the event ends the game: the window's close button, or Esc.
+bool isQuit(Window::Event event) {
+    return event == Window::Event::CloseRequested || event == Window::Event::EscapePressed;
+}
+
+// The game's main loop: it handles the window's events and draws a frame each time round, until
+// the player quits.
+class MainLoop {
+  public:
+    // window and renderer: what the game plays in and draws with; both outlive the loop.
+    MainLoop(Window& window, Renderer& renderer) : window_{&window}, renderer_{&renderer} {}
+
+    // Runs until the player quits. The events that came before the quit are still handled.
+    void run() {
+        while (true) {
+            const std::vector<Window::Event> events = takeEvents();
+            const auto quitEvent = std::ranges::find_if(events, isQuit);
+            std::ranges::for_each(events.begin(), quitEvent,
+                                  [this](Window::Event event) { handle(event); });
+            if (quitEvent != events.end()) {
+                return;
+            }
+            if (isVisible_) {
+                renderer_->drawFrame(backgroundColour);
+            }
+        }
+    }
+
+  private:
+    // Takes the window's next events. A hidden window is not drawn, so for one the game sleeps
+    // until something happens instead of spinning.
+    std::vector<Window::Event> takeEvents() {
+        return isVisible_ ? window_->pollEvents() : window_->waitEvents();
+    }
+
+    // Does what an event other than a quit asks for.
+    void handle(Window::Event event) {
+        switch (event) {
+        case Window::Event::CloseRequested:
+        case Window::Event::EscapePressed:
+            break; // run() ends the loop before these
+        case Window::Event::Resized:
+            renderer_->resize(window_->pixelSize());
+            break;
+        case Window::Event::Hidden:
+            isVisible_ = false;
+            break;
+        case Window::Event::Shown:
+            isVisible_ = true;
+            break;
+        case Window::Event::FullscreenKeyPressed:
+            window_->switchFullscreen();
+            break;
+        }
+    }
+
+    Window* window_;
+    Renderer* renderer_;
+    bool isVisible_{true};
+};
+
 } // namespace
 
 Game::Game(std::ostream& out, std::ostream& err, GraphicsSystem& graphicsSystem)
@@ -45,16 +104,8 @@ std::string Game::name() {
     return "Wolfen " + std::string{Version::current().text()};
 }
 
-Game::Outcome Game::run() {
-    return run(std::nullopt, WindowMode::Windowed, std::nullopt);
-}
-
-const std::optional<Screen>& Game::screenAtQuit() const {
-    return screenAtQuit_;
-}
-
-Game::Outcome Game::run(std::optional<GraphicsApi> graphicsApi, WindowMode windowMode,
-                        const std::optional<Screen>& screen) {
+Game::Outcome Game::run(std::optional<GraphicsApi> graphicsApi,
+                        const Window::Placement& placement) {
     const std::array<RendererStart, 1> rendererStarts{[this, graphicsApi](Window& window) {
         auto renderer = graphicsSystem_->startRenderer(window, graphicsApi);
         if (!renderer && !graphicsApi) {
@@ -63,11 +114,11 @@ Game::Outcome Game::run(std::optional<GraphicsApi> graphicsApi, WindowMode windo
         }
         return renderer;
     }};
-    return runWith(windowMode, screen, rendererStarts,
-                   graphicsApi ? Outcome::ChosenGraphicsApiFailed : Outcome::CouldNotStart);
+    return runWith(placement, rendererStarts,
+                   graphicsApi ? Outcome{ChosenGraphicsApiFailed{}} : Outcome{CouldNotStart{}});
 }
 
-Game::Outcome Game::runWithCpu(WindowMode windowMode, const std::optional<Screen>& screen) {
+Game::Outcome Game::runWithCpu(const Window::Placement& placement) {
     const std::vector<GraphicsApi> availableGraphicsApis = graphicsSystem_->availableGraphicsApis();
     std::vector<RendererStart> rendererStarts;
     for (const GraphicsApi graphicsApi : cpuGraphicsApis) {
@@ -79,22 +130,21 @@ Game::Outcome Game::runWithCpu(WindowMode windowMode, const std::optional<Screen
             return graphicsSystem_->startCpuRenderer(window, graphicsApi);
         });
     }
-    return runWith(windowMode, screen, rendererStarts, Outcome::NoCpuGraphicsApi);
+    return runWith(placement, rendererStarts, NoCpuGraphicsApi{});
 }
 
-Game::Outcome Game::runWith(WindowMode windowMode, const std::optional<Screen>& screen,
+Game::Outcome Game::runWith(const Window::Placement& placement,
                             std::span<const RendererStart> rendererStarts,
-                            Outcome noRendererOutcome) {
+                            const Outcome& noRendererOutcome) {
     const std::string title = name();
     *out_ << title << '\n' << std::flush; // flushed, so it shows before the window opens
     try {
         for (const RendererStart& rendererStart : rendererStarts) {
             // Declared in this order so the renderer is destroyed before the window it draws into.
-            const auto window = graphicsSystem_->openWindow(
-                {.title = title,
-                 .windowedSize = windowSize,
-                 .isResizable = true,
-                 .placement = {.windowMode = windowMode, .screen = screen}});
+            const auto window = graphicsSystem_->openWindow({.title = title,
+                                                             .windowedSize = windowSize,
+                                                             .isResizable = true,
+                                                             .placement = placement});
             auto startedRenderer = rendererStart(*window);
             if (!startedRenderer) {
                 continue; // its window closes here, before the next try opens a new one
@@ -103,46 +153,14 @@ Game::Outcome Game::runWith(WindowMode windowMode, const std::optional<Screen>& 
             const std::string_view softwareSuffix = renderer->drawsWithCpu() ? ", software" : "";
             window->setTitle(title + " (" + std::string{renderer->displayName()} +
                              std::string{softwareSuffix} + ")");
-            play(*window, *renderer);
-            screenAtQuit_ = window->screen(); // while the window is still open
-            return Outcome::Ended;
+            MainLoop{*window, *renderer}.run();
+            return Ended{.screenAtQuit = window->screen()}; // while the window is still open
         }
     } catch (const StartupError& error) {
         *err_ << "Wolfen could not start: " << error.what() << '\n';
-        return Outcome::CouldNotStart;
+        return CouldNotStart{};
     }
     return noRendererOutcome;
-}
-
-void Game::play(Window& window, Renderer& renderer) {
-    bool isRunning = true;
-    bool isVisible = true;
-    while (isRunning) {
-        // A hidden window is not drawn, so sleep until something happens instead of spinning.
-        for (const auto event : isVisible ? window.pollEvents() : window.waitEvents()) {
-            switch (event) {
-            case Window::Event::CloseRequested:
-            case Window::Event::EscapePressed:
-                isRunning = false;
-                break;
-            case Window::Event::Resized:
-                renderer.resize(window.pixelSize());
-                break;
-            case Window::Event::Hidden:
-                isVisible = false;
-                break;
-            case Window::Event::Shown:
-                isVisible = true;
-                break;
-            case Window::Event::FullscreenKeyPressed:
-                window.switchFullscreen();
-                break;
-            }
-        }
-        if (isRunning && isVisible) {
-            renderer.drawFrame(backgroundColour);
-        }
-    }
 }
 
 } // namespace wolfen::game

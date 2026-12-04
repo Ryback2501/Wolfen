@@ -1,7 +1,9 @@
 #include "core/colour.hpp"
+#include "core/point.hpp"
 #include "core/version.hpp"
 #include "fake_graphics.hpp"
 #include "game.hpp"
+#include "platform/screen.hpp"
 #include "platform/window.hpp"
 #include "platform/window_mode.hpp"
 #include "render/graphics_api_name.hpp"
@@ -11,11 +13,14 @@
 
 #include <optional>
 #include <string>
+#include <variant>
 #include <vector>
 
 using wolfen::engine::Colour;
+using wolfen::engine::Point;
 using wolfen::engine::Size;
 using wolfen::engine::Version;
+using wolfen::engine::platform::Screen;
 using wolfen::engine::platform::Window;
 using wolfen::engine::platform::WindowMode;
 using wolfen::engine::render::GraphicsApi;
@@ -64,7 +69,7 @@ TEST_CASE("The close button ends the game", "[game]") {
     FakeGraphicsSystem graphicsSystem;
     graphicsSystem.events = {{}, {Window::Event::CloseRequested}, {}};
     const GameRun run{graphicsSystem};
-    REQUIRE(run.outcome() == Game::Outcome::Ended);
+    REQUIRE(std::holds_alternative<Game::Ended>(run.outcome()));
     REQUIRE(graphicsSystem.record.frameColours.size() == 1);
     REQUIRE(run.err().empty());
 }
@@ -73,8 +78,23 @@ TEST_CASE("Esc ends the game", "[game]") {
     FakeGraphicsSystem graphicsSystem;
     graphicsSystem.events = {{}, {Window::Event::EscapePressed}, {}};
     const GameRun run{graphicsSystem};
-    REQUIRE(run.outcome() == Game::Outcome::Ended);
+    REQUIRE(std::holds_alternative<Game::Ended>(run.outcome()));
     REQUIRE(graphicsSystem.record.frameColours.size() == 1);
+}
+
+TEST_CASE("A normal end carries the screen the window was on at quit, or none when the system "
+          "cannot say",
+          "[game]") {
+    FakeGraphicsSystem graphicsSystem;
+    graphicsSystem.screen = Screen{.name = "HDMI-2", .position = Point{.x = 1920, .y = 0}};
+    const GameRun run{graphicsSystem};
+    REQUIRE(std::get<Game::Ended>(run.outcome()).screenAtQuit ==
+            Screen{.name = "HDMI-2", .position = Point{.x = 1920, .y = 0}});
+
+    FakeGraphicsSystem graphicsSystemWithNoScreen;
+    graphicsSystemWithNoScreen.screen = std::nullopt;
+    const GameRun runWithNoScreen{graphicsSystemWithNoScreen};
+    REQUIRE_FALSE(std::get<Game::Ended>(runWithNoScreen.outcome()).screenAtQuit);
 }
 
 TEST_CASE("Resizing the window gives the renderer the new size in pixels", "[game]") {
@@ -100,7 +120,7 @@ TEST_CASE("A window that cannot open: message on stderr, the game could not star
     FakeGraphicsSystem graphicsSystem;
     graphicsSystem.windowFailure = "no display available";
     const GameRun run{graphicsSystem};
-    REQUIRE(run.outcome() == Game::Outcome::CouldNotStart);
+    REQUIRE(std::holds_alternative<Game::CouldNotStart>(run.outcome()));
     REQUIRE(run.err() == "Wolfen could not start: no display available\n");
     REQUIRE(graphicsSystem.record.steps == std::vector<std::string>{"open window"});
 }
@@ -111,7 +131,7 @@ TEST_CASE("A renderer that cannot start: message on stderr, the game could not s
     FakeGraphicsSystem graphicsSystem;
     graphicsSystem.rendererFailure = "no graphics API could start";
     const GameRun run{graphicsSystem};
-    REQUIRE(run.outcome() == Game::Outcome::CouldNotStart);
+    REQUIRE(std::holds_alternative<Game::CouldNotStart>(run.outcome()));
     REQUIRE(run.err() == "Wolfen could not start: no graphics API could start\n");
     REQUIRE(graphicsSystem.record.steps ==
             std::vector<std::string>{"open window", "start renderer", "close window"});
@@ -140,7 +160,7 @@ TEST_CASE("A hidden window is not drawn; the game sleeps until it is shown again
     REQUIRE(graphicsSystem.record.frameColours.size() == 4);
     // The batches after Hidden (3rd, 4th, 5th) are waited for, not polled.
     REQUIRE(graphicsSystem.record.waitCount == 3);
-    REQUIRE(run.outcome() == Game::Outcome::Ended);
+    REQUIRE(std::holds_alternative<Game::Ended>(run.outcome()));
 }
 
 TEST_CASE("A hidden window can still be closed", "[game]") {
@@ -149,7 +169,7 @@ TEST_CASE("A hidden window can still be closed", "[game]") {
     const GameRun run{graphicsSystem};
     REQUIRE(graphicsSystem.record.frameColours.empty());
     REQUIRE(graphicsSystem.record.waitCount == 1);
-    REQUIRE(run.outcome() == Game::Outcome::Ended);
+    REQUIRE(std::holds_alternative<Game::Ended>(run.outcome()));
 }
 
 TEST_CASE("The game starts on the graphics API it is given, after the start line",
@@ -159,7 +179,7 @@ TEST_CASE("The game starts on the graphics API it is given, after the start line
         const GameRun run{graphicsSystem, graphicsApi};
         REQUIRE(graphicsSystem.record.outputWhenWindowOpened == versionLine());
         REQUIRE(graphicsSystem.record.requestedGraphicsApi == graphicsApi);
-        REQUIRE(run.outcome() == Game::Outcome::Ended);
+        REQUIRE(std::holds_alternative<Game::Ended>(run.outcome()));
     }
 }
 
@@ -169,7 +189,7 @@ TEST_CASE("Given no graphics API, the game lets the engine choose", "[game][grap
     REQUIRE(graphicsSystem.record.steps.size() >= 2);
     REQUIRE(graphicsSystem.record.steps.at(1) == "start renderer");
     REQUIRE_FALSE(graphicsSystem.record.requestedGraphicsApi.has_value());
-    REQUIRE(run.outcome() == Game::Outcome::Ended);
+    REQUIRE(std::holds_alternative<Game::Ended>(run.outcome()));
 }
 
 TEST_CASE("A given graphics API that fails to start: reported, nothing printed, window closed",
@@ -177,7 +197,7 @@ TEST_CASE("A given graphics API that fails to start: reported, nothing printed, 
     FakeGraphicsSystem graphicsSystem;
     graphicsSystem.rendererFailure = "the device could not be created";
     const GameRun run{graphicsSystem, GraphicsApi::Vulkan};
-    REQUIRE(run.outcome() == Game::Outcome::ChosenGraphicsApiFailed);
+    REQUIRE(std::holds_alternative<Game::ChosenGraphicsApiFailed>(run.outcome()));
     REQUIRE(run.out() == versionLine()); // the start line comes before the failure
     REQUIRE(run.err().empty());
     REQUIRE(graphicsSystem.record.steps ==
@@ -201,7 +221,7 @@ TEST_CASE("Asked for fullscreen, the game opens its window fullscreen, 1280x720 
         // The size the window gets when it first leaves fullscreen.
         REQUIRE(windowRequest.windowedSize == Size{.width = 1280, .height = 720});
         REQUIRE(graphicsSystem.record.requestedGraphicsApi == graphicsApi);
-        REQUIRE(run.outcome() == Game::Outcome::Ended);
+        REQUIRE(std::holds_alternative<Game::Ended>(run.outcome()));
     }
 }
 
@@ -213,7 +233,7 @@ TEST_CASE("Each F11 press switches fullscreen once, and the game keeps drawing",
     const GameRun run{graphicsSystem};
     REQUIRE(graphicsSystem.record.fullscreenSwitchCount == 2);
     REQUIRE(graphicsSystem.record.frameColours.size() == 4);
-    REQUIRE(run.outcome() == Game::Outcome::Ended);
+    REQUIRE(std::holds_alternative<Game::Ended>(run.outcome()));
 }
 
 TEST_CASE("Switching fullscreen keeps the title with the renderer's name", "[game][fullscreen]") {
@@ -234,6 +254,6 @@ TEST_CASE("In fullscreen, Esc and the close button still end the game", "[game][
         const GameRun run{graphicsSystem, std::nullopt, WindowMode::Fullscreen};
         REQUIRE(graphicsSystem.record.windowRequest.placement.windowMode == WindowMode::Fullscreen);
         REQUIRE(graphicsSystem.record.frameColours.size() == 1);
-        REQUIRE(run.outcome() == Game::Outcome::Ended);
+        REQUIRE(std::holds_alternative<Game::Ended>(run.outcome()));
     }
 }

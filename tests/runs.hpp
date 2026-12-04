@@ -5,6 +5,7 @@
 #include "fake_graphics.hpp"
 #include "game.hpp"
 #include "launcher.hpp"
+#include "platform/window.hpp"
 #include "platform/window_mode.hpp"
 #include "render/graphics_api.hpp"
 #include "settings_file.hpp"
@@ -58,16 +59,19 @@ class RunOutput {
 // when it opened the window.
 class GameRun final : public RunOutput {
   public:
+    // With the best graphics API for this computer, in a window on the primary screen.
     explicit GameRun(FakeGraphicsSystem& graphicsSystem)
-        : outcome_{watchedGame(graphicsSystem).run()} {}
+        : outcome_{watchedGame(graphicsSystem)
+                       .run(std::nullopt, engine::platform::Window::Placement{})} {}
     // Runs it with the given graphics API choice, already checked by the launcher, in the given
-    // window mode.
+    // window mode, on the primary screen.
     GameRun(FakeGraphicsSystem& graphicsSystem,
             std::optional<engine::render::GraphicsApi> graphicsApi,
             engine::platform::WindowMode windowMode = engine::platform::WindowMode::Windowed)
-        : outcome_{watchedGame(graphicsSystem).run(graphicsApi, windowMode, {})} {}
+        : outcome_{watchedGame(graphicsSystem)
+                       .run(graphicsApi, {.windowMode = windowMode, .screen = std::nullopt})} {}
 
-    [[nodiscard]] game::Game::Outcome outcome() const {
+    [[nodiscard]] const game::Game::Outcome& outcome() const {
         return outcome_;
     }
 

@@ -8,6 +8,7 @@
 #include <fstream>
 #include <regex>
 #include <string>
+#include <variant>
 
 namespace {
 
@@ -46,5 +47,5 @@ TEST_CASE("Running the game prints 'Wolfen <version>' on exactly one line", "[ga
 TEST_CASE("Running the game ends normally", "[game]") {
     FakeGraphicsSystem graphicsSystem;
     const GameRun run{graphicsSystem};
-    REQUIRE(run.outcome() == Game::Outcome::Ended);
+    REQUIRE(std::holds_alternative<Game::Ended>(run.outcome()));
 }
