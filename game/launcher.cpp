@@ -52,7 +52,10 @@ int Launcher::run(std::span<const std::string_view> words) {
                                       : game.run(graphicsApi, commandLine.windowMode(), screen);
     switch (outcome) {
     case Game::Outcome::Ended:
-        saveScreen(game.screenAtQuit());
+        // An unknown screen is not saved, so the one saved before is kept.
+        if (const std::optional<Screen>& screenAtQuit = game.screenAtQuit()) {
+            saveScreen(*screenAtQuit);
+        }
         return 0;
     case Game::Outcome::ChosenGraphicsApiFailed:
         *err_ << "Graphics API '"
@@ -68,7 +71,7 @@ int Launcher::run(std::span<const std::string_view> words) {
     return 1;
 }
 
-void Launcher::saveScreen(const std::optional<Screen>& screen) const {
+void Launcher::saveScreen(const Screen& screen) const {
     if (const auto saved = settingsFile_.save(screen); !saved) {
         *err_ << "Warning: " << saved.error() << '\n';
     }

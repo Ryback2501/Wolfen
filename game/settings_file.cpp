@@ -93,19 +93,18 @@ std::error_code systemReason() {
     return {errno, std::generic_category()};
 }
 
-// Writes the screen's two lines to the file at this path, in place of what was there (both with no
-// value for no screen), or gives the system's reason when it could not (empty when the system gave
-// none).
+// Writes the screen's two lines to the file at this path, in place of what was there, or gives the
+// system's reason when it could not (empty when the system gave none).
 std::expected<void, std::error_code> writeScreen(const std::filesystem::path& path,
-                                                 const std::optional<Screen>& screen) {
+                                                 const Screen& screen) {
     errno = 0;
     std::ofstream file{path};
     if (!file.is_open()) {
         return std::unexpected{systemReason()};
     }
-    file << screenNameKey << (screen ? screen->name : "") << '\n' << screenPositionKey;
-    if (screen && screen->position) {
-        file << screen->position->x << ',' << screen->position->y;
+    file << screenNameKey << screen.name << '\n' << screenPositionKey;
+    if (screen.position) {
+        file << screen.position->x << ',' << screen.position->y;
     }
     file << '\n';
     errno = 0;
@@ -149,14 +148,13 @@ std::optional<Screen> SettingsFile::screen() const {
             hasPositionLine = true;
         }
     }
-    // In the file, an empty "screen=" is how no screen is written.
     if (screen.name.empty()) {
         return std::nullopt;
     }
     return screen;
 }
 
-std::expected<void, std::string> SettingsFile::save(const std::optional<Screen>& screen) const {
+std::expected<void, std::string> SettingsFile::save(const Screen& screen) const {
     if (!path_) {
         return std::unexpected{unknownFolderError(path_.error())};
     }

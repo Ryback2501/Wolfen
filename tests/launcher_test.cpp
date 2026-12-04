@@ -559,16 +559,25 @@ TEST_CASE(
     REQUIRE(run.exitCode() == 0);
 }
 
-TEST_CASE("No screen at quit (the system gives the screen no name, or cannot say which it is) is "
-          "saved as an empty screen= and screen_position=",
+TEST_CASE("When the screen at quit is unknown (the system gives it no name, or cannot say which "
+          "it is), the settings file is left exactly as it was, or not created, with no warning",
           "[settings]") {
     const TempFolder folder;
-    folder.write("settings.ini", "screen=HDMI-2\n");
+    folder.write("settings.ini", "screen=HDMI-2\nscreen_position=1920,0\n");
     FakeGraphicsSystem graphicsSystem;
     graphicsSystem.screen = std::nullopt;
     const LauncherRun run{graphicsSystem, folder.path(), {}};
-    REQUIRE(folder.text("settings.ini") == "screen=\nscreen_position=\n");
+    REQUIRE(folder.text("settings.ini") == "screen=HDMI-2\nscreen_position=1920,0\n");
+    REQUIRE(run.err().empty());
     REQUIRE(run.exitCode() == 0);
+
+    const TempFolder noFile;
+    FakeGraphicsSystem again;
+    again.screen = std::nullopt;
+    const LauncherRun runAgain{again, noFile.path(), {}};
+    REQUIRE_FALSE(noFile.hasFile("settings.ini"));
+    REQUIRE(runAgain.err().empty());
+    REQUIRE(runAgain.exitCode() == 0);
 }
 
 TEST_CASE("A screen whose position the system cannot give is saved with an empty screen_position=",
