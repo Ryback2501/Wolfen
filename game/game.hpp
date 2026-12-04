@@ -36,10 +36,11 @@ class Game {
     [[nodiscard]] static std::string name();
 
     // Runs the game with the given graphics API, or the best one for this computer when none is
-    // given, in a window or in fullscreen, on the given screen (with no name: the primary one),
-    // until it ends; returns how it ended. The window is closed by then.
+    // given, in a window or in fullscreen, on the given screen (with none: the primary one), until
+    // it ends; returns how it ended. The window is closed by then.
     Outcome run(std::optional<engine::render::GraphicsApi> graphicsApi,
-                engine::platform::WindowMode windowMode, const engine::platform::Screen& screen);
+                engine::platform::WindowMode windowMode,
+                const std::optional<engine::platform::Screen>& screen);
     // Runs the game in a window on the primary screen, with the best graphics API for this
     // computer.
     Outcome run();
@@ -48,11 +49,11 @@ class Game {
     // CPU device. Each try has a window of its own. Ends with NoCpuGraphicsApi, no window left
     // open, when none does.
     Outcome runWithCpu(engine::platform::WindowMode windowMode,
-                       const engine::platform::Screen& screen);
+                       const std::optional<engine::platform::Screen>& screen);
 
-    // The screen the window was on when the player quit (its name is empty when the system gives
-    // it none). Only meaningful after a run that ended with Outcome::Ended.
-    [[nodiscard]] const engine::platform::Screen& screenAtQuit() const;
+    // The screen the window was on when the player quit, or nullopt when the system could not say.
+    // Only meaningful after a run that ended with Outcome::Ended.
+    [[nodiscard]] const std::optional<engine::platform::Screen>& screenAtQuit() const;
 
   private:
     // Starts a renderer for the window, or says why the renderer asked for cannot start.
@@ -64,7 +65,8 @@ class Game {
     // its own: a window whose renderer does not start closes before the next try, so no graphics
     // API ever reuses another's window. Plays with the first renderer that starts, until the game
     // ends. Ends with `noRendererOutcome` when none starts.
-    Outcome runWith(engine::platform::WindowMode windowMode, const engine::platform::Screen& screen,
+    Outcome runWith(engine::platform::WindowMode windowMode,
+                    const std::optional<engine::platform::Screen>& screen,
                     std::span<const RendererStart> rendererStarts, Outcome noRendererOutcome);
     // The main loop: handles the window's events and draws a frame, until the game should end.
     static void play(engine::platform::Window& window, engine::render::Renderer& renderer);
@@ -72,7 +74,7 @@ class Game {
     std::ostream* out_;
     std::ostream* err_;
     engine::app::GraphicsSystem* graphicsSystem_;
-    engine::platform::Screen screenAtQuit_;
+    std::optional<engine::platform::Screen> screenAtQuit_;
 };
 
 } // namespace wolfen::game

@@ -46,15 +46,15 @@ std::string Game::name() {
 }
 
 Game::Outcome Game::run() {
-    return run(std::nullopt, WindowMode::Windowed, {});
+    return run(std::nullopt, WindowMode::Windowed, std::nullopt);
 }
 
-const Screen& Game::screenAtQuit() const {
+const std::optional<Screen>& Game::screenAtQuit() const {
     return screenAtQuit_;
 }
 
 Game::Outcome Game::run(std::optional<GraphicsApi> graphicsApi, WindowMode windowMode,
-                        const Screen& screen) {
+                        const std::optional<Screen>& screen) {
     const std::array<RendererStart, 1> rendererStarts{[this, graphicsApi](Window& window) {
         auto renderer = graphicsSystem_->startRenderer(window, graphicsApi);
         if (!renderer && !graphicsApi) {
@@ -67,7 +67,7 @@ Game::Outcome Game::run(std::optional<GraphicsApi> graphicsApi, WindowMode windo
                    graphicsApi ? Outcome::ChosenGraphicsApiFailed : Outcome::CouldNotStart);
 }
 
-Game::Outcome Game::runWithCpu(WindowMode windowMode, const Screen& screen) {
+Game::Outcome Game::runWithCpu(WindowMode windowMode, const std::optional<Screen>& screen) {
     const std::vector<GraphicsApi> availableGraphicsApis = graphicsSystem_->availableGraphicsApis();
     std::vector<RendererStart> rendererStarts;
     for (const GraphicsApi graphicsApi : cpuGraphicsApis) {
@@ -82,7 +82,7 @@ Game::Outcome Game::runWithCpu(WindowMode windowMode, const Screen& screen) {
     return runWith(windowMode, screen, rendererStarts, Outcome::NoCpuGraphicsApi);
 }
 
-Game::Outcome Game::runWith(WindowMode windowMode, const Screen& screen,
+Game::Outcome Game::runWith(WindowMode windowMode, const std::optional<Screen>& screen,
                             std::span<const RendererStart> rendererStarts,
                             Outcome noRendererOutcome) {
     const std::string title = name();

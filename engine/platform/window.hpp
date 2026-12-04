@@ -6,6 +6,7 @@
 #include "platform/window_mode.hpp"
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -19,10 +20,10 @@ class Window {
     struct Placement {
         WindowMode windowMode{WindowMode::Windowed};
         // The screen to open on, centred there or covering it: the connected screen with this name
-        // and position, or else the first one with this name; an empty name, or one no connected
-        // screen has, means the primary screen. Where the system places windows itself (Linux under
-        // Wayland), a window may open elsewhere, and nothing is reported.
-        Screen screen;
+        // and position, or else the first one with this name; no screen (nullopt), or a name no
+        // connected screen has, means the primary screen. Where the system places windows itself
+        // (Linux under Wayland), a window may open elsewhere, and nothing is reported.
+        std::optional<Screen> screen;
     };
 
     // Everything the game asks for when it opens a window.
@@ -71,9 +72,9 @@ class Window {
     // window that opened in fullscreen goes back to its requested windowed size, centred on its
     // screen.
     virtual void switchFullscreen() = 0;
-    // The screen that holds the window's centre (in fullscreen, the screen it covers). Its name is
-    // empty when the system gives that screen none.
-    [[nodiscard]] virtual Screen screen() const = 0;
+    // The screen that holds the window's centre (in fullscreen, the screen it covers), or nullopt
+    // when the system cannot say which one it is or gives it no name.
+    [[nodiscard]] virtual std::optional<Screen> screen() const = 0;
     [[nodiscard]] virtual NativeHandles nativeHandles() const = 0;
 };
 

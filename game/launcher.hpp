@@ -6,6 +6,7 @@
 #include "settings_file.hpp"
 
 #include <iosfwd>
+#include <optional>
 #include <span>
 #include <string_view>
 
@@ -29,7 +30,7 @@ class Launcher {
 
   private:
     // Saves the screen the game was on after a normal quit, or prints why it could not.
-    void saveScreen(const engine::platform::Screen& screen) const;
+    void saveScreen(const std::optional<engine::platform::Screen>& screen) const;
     // Prints the line for an error nobody expected, with its text when it has one.
     void reportUnexpectedError(std::string_view text) const;
 
