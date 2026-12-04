@@ -65,11 +65,11 @@ void addWindowEvent(const SDL_Event& event, std::vector<Window::Event>& events) 
 }
 
 // The screen as the system knows it: its name and its top-left corner on the desktop (unknown
-// when the system cannot say). nullopt when the system gives it no name, which SDL only does when
-// it cannot read the screen at all.
+// when the system cannot say). nullopt when the system gives it no name, or an empty one, which
+// SDL only does when it cannot read the screen at all.
 std::optional<Screen> screenOf(SDL_DisplayID display) {
     const char* name = SDL_GetDisplayName(display);
-    if (name == nullptr) {
+    if (name == nullptr || std::string_view{name}.empty()) {
         return std::nullopt;
     }
     Screen screen{.name = name, .position = std::nullopt};
