@@ -43,7 +43,7 @@ int Launcher::run(std::span<const std::string_view> words) {
     }
 
     // Read only now, just before the window opens: the screen to open on.
-    const Screen screen = settingsFile_.screen();
+    const std::optional<Screen> screen = settingsFile_.screen();
 
     const std::optional<GraphicsApi> graphicsApi = commandLine.graphicsApi();
     Game game{*out_, *err_, *graphicsSystem_};
@@ -68,7 +68,7 @@ int Launcher::run(std::span<const std::string_view> words) {
     return 1;
 }
 
-void Launcher::saveScreen(const Screen& screen) const {
+void Launcher::saveScreen(const std::optional<Screen>& screen) const {
     if (const auto saved = settingsFile_.save(screen); !saved) {
         *err_ << "Warning: " << saved.error() << '\n';
     }

@@ -12,6 +12,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -63,21 +64,27 @@ void addWindowEvent(const SDL_Event& event, std::vector<Window::Event>& events) 
     }
 }
 
-// The screen as the system knows it: its name (empty when it has none) and its top-left corner on
-// the desktop (unknown when the system cannot say).
-Screen screenOf(SDL_DisplayID display) {
-    Screen screen;
-    if (const char* name = SDL_GetDisplayName(display); name != nullptr) {
-        screen.name = name;
+// The screen as the system knows it: its name and its top-left corner on the desktop (unknown
+// when the system cannot say). nullopt when the system gives it no name, which SDL only does when
+// it cannot read the screen at all.
+std::optional<Screen> screenOf(SDL_DisplayID display) {
+    const char* name = SDL_GetDisplayName(display);
+    if (name == nullptr) {
+        return std::nullopt;
     }
+    Screen screen{.name = name, .position = std::nullopt};
     if (SDL_Rect bounds; SDL_GetDisplayBounds(display, &bounds)) {
         screen.position = Point{.x = bounds.x, .y = bounds.y};
     }
     return screen;
 }
 
-// The connected screen that matches the saved one (see ScreenList), or the primary screen.
-SDL_DisplayID displayFor(const Screen& savedScreen) {
+// The connected screen that matches the saved one (see ScreenList), or the primary screen when
+// there is no saved screen or none matches.
+SDL_DisplayID displayFor(const std::optional<Screen>& savedScreen) {
+    if (!savedScreen) {
+        return SDL_GetPrimaryDisplay();
+    }
     int displayCount = 0;
     const std::unique_ptr<SDL_DisplayID, decltype(&SDL_free)> displays{
         SDL_GetDisplays(&displayCount), &SDL_free};
@@ -86,13 +93,17 @@ SDL_DisplayID displayFor(const Screen& savedScreen) {
     }
     const std::span<const SDL_DisplayID> connectedDisplays{displays.get(),
                                                            static_cast<std::size_t>(displayCount)};
+    // The screens the system can name, each next to its display.
+    std::vector<SDL_DisplayID> namedDisplays;
     std::vector<Screen> screens;
-    screens.reserve(connectedDisplays.size());
     for (const SDL_DisplayID display : connectedDisplays) {
-        screens.push_back(screenOf(display));
+        if (std::optional<Screen> screen = screenOf(display)) {
+            namedDisplays.push_back(display);
+            screens.push_back(std::move(*screen));
+        }
     }
-    const std::optional<std::size_t> index = ScreenList{std::move(screens)}.indexOf(savedScreen);
-    return index ? connectedDisplays[*index] : SDL_GetPrimaryDisplay();
+    const std::optional<std::size_t> index = ScreenList{std::move(screens)}.indexOf(*savedScreen);
+    return index ? namedDisplays[*index] : SDL_GetPrimaryDisplay();
 }
 
 } // namespace
@@ -218,9 +229,12 @@ void SdlWindow::leaveFullscreen() {
     SDL_SyncWindow(sdlWindow_);
 }
 
-Screen SdlWindow::screen() const {
+std::optional<Screen> SdlWindow::screen() const {
     const SDL_DisplayID display = SDL_GetDisplayForWindow(sdlWindow_);
-    return display == 0 ? Screen{} : screenOf(display);
+    if (display == 0) {
+        return std::nullopt; // the system cannot say which screen holds the window
+    }
+    return screenOf(display);
 }
 
 Window::NativeHandles SdlWindow::nativeHandles() const {
