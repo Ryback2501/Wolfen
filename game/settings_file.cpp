@@ -156,7 +156,8 @@ std::expected<void, std::string> SettingsFile::save(const Screen& screen) const 
         return std::unexpected{unknownFolderError(path_.error())};
     }
     // Written next to it first, then swapped in at once, so settings.ini is never left empty or
-    // half-written when saving is interrupted.
+    // half-written when the game is killed or crashes while saving. A power cut right after can
+    // still empty it: the swap may reach the disk before the new file's contents (#80).
     std::filesystem::path temporaryPath = *path_;
     temporaryPath += temporaryFileEnding;
     const std::expected<void, std::error_code> written = writeScreen(temporaryPath, screen);
