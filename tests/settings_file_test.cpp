@@ -43,11 +43,11 @@ TEST_CASE("The saved screen is read without spaces or a CR at the ends, among ot
           "[settings]") {
     const TempFolder folder;
     folder.write("settings.ini", "screen=  DP 2  \r\nfoo=bar\r\n");
-    REQUIRE(settingsIn(folder).screen().value().name == "DP 2");
+    REQUIRE(settingsIn(folder).screen().value_or(Screen{}).name == "DP 2");
 
     const TempFolder otherLineFirst;
     otherLineFirst.write("settings.ini", "foo=bar\r\nscreen= HDMI-1 \r\n");
-    REQUIRE(settingsIn(otherLineFirst).screen().value().name == "HDMI-1");
+    REQUIRE(settingsIn(otherLineFirst).screen().value_or(Screen{}).name == "HDMI-1");
 }
 
 TEST_CASE("Only the first line that starts with screen= counts, and the name is everything after "
@@ -55,7 +55,7 @@ TEST_CASE("Only the first line that starts with screen= counts, and the name is 
           "[settings]") {
     const TempFolder folder;
     folder.write("settings.ini", "myscreen=A\n screen=B\nscreen=C=D\nscreen=E\n");
-    REQUIRE(settingsIn(folder).screen().value().name == "C=D");
+    REQUIRE(settingsIn(folder).screen().value_or(Screen{}).name == "C=D");
 }
 
 TEST_CASE("Saving writes two lines, screen=<name> and screen_position=<x>,<y>, in place of what "

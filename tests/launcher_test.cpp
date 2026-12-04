@@ -469,7 +469,8 @@ TEST_CASE("A saved name with spaces around it, Windows line endings and another 
     folder.write("settings.ini", "screen=  HDMI-2  \r\nfoo=bar\r\n");
     FakeGraphicsSystem graphicsSystem;
     const LauncherRun run{graphicsSystem, folder.path(), {"--fullscreen"}};
-    REQUIRE(graphicsSystem.record.windowRequest.placement.screen.value().name == "HDMI-2");
+    REQUIRE(graphicsSystem.record.windowRequest.placement.screen.value_or(Screen{}).name ==
+            "HDMI-2");
 }
 
 TEST_CASE("Fullscreen is not remembered: after quitting fullscreen, the next start opens a window "
