@@ -8,11 +8,13 @@
 #include "platform/screen.hpp"
 #include "platform/window.hpp"
 #include "render/graphics_api_name.hpp"
+#include "render/renderer.hpp"
 
 #include <algorithm>
 #include <deque>
 #include <expected>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <sstream>
@@ -149,11 +151,15 @@ class FakeGraphicsSystem final : public engine::app::GraphicsSystem {
     bool rendererDrawsWithCpu{false}; // whether startRenderer() ends up on a CPU device
     // The graphics APIs that can start on a CPU device; startCpuRenderer() fails for the others.
     std::vector<engine::render::GraphicsApi> cpuGraphicsApis;
+    // Why startCpuRenderer() fails for a graphics API that cannot start on a CPU device; one not
+    // listed here fails with no reason, as when bgfx only says it did not start.
+    std::map<engine::render::GraphicsApi, std::string> cpuFailureReasons;
     // The screen the window is on, as the system knows it; nullopt when the system cannot say.
     std::optional<engine::platform::Screen> screen{
         engine::platform::Screen{.name = "Fake screen", .position = std::nullopt}};
-    std::optional<std::string> windowFailure;   // when set, openWindow() fails with it
-    std::optional<std::string> rendererFailure; // when set, startRenderer() fails with it
+    std::optional<std::string> windowFailure; // when set, openWindow() fails with it
+    // When set, startRenderer() fails with it.
+    std::optional<engine::render::Renderer::StartFailure> rendererFailure;
     std::vector<engine::render::GraphicsApi> availableGraphicsApisOnThisComputer{
         engine::render::GraphicsApi::Vulkan, engine::render::GraphicsApi::OpenGL};
     const std::ostringstream* watchedOutput{}; // when set, recorded when the window opens
@@ -177,7 +183,7 @@ class FakeGraphicsSystem final : public engine::app::GraphicsSystem {
                                             screen);
     }
 
-    std::expected<std::unique_ptr<engine::render::Renderer>, std::string>
+    std::expected<std::unique_ptr<engine::render::Renderer>, engine::render::Renderer::StartFailure>
     startRenderer(engine::platform::Window& /*window*/,
                   std::optional<engine::render::GraphicsApi> graphicsApi) override {
         record.requestedGraphicsApi = graphicsApi;
@@ -191,13 +197,17 @@ class FakeGraphicsSystem final : public engine::app::GraphicsSystem {
                                             .duringFrame = duringFrame});
     }
 
-    std::expected<std::unique_ptr<engine::render::Renderer>, std::string>
+    std::expected<std::unique_ptr<engine::render::Renderer>, engine::render::Renderer::StartFailure>
     startCpuRenderer(engine::platform::Window& /*window*/,
                      engine::render::GraphicsApi graphicsApi) override {
         record.steps.emplace_back("start CPU renderer");
         record.triedCpuGraphicsApis.push_back(graphicsApi);
         if (std::ranges::find(cpuGraphicsApis, graphicsApi) == cpuGraphicsApis.end()) {
-            return std::unexpected{std::string{"no CPU device"}};
+            const auto reason = cpuFailureReasons.find(graphicsApi);
+            return std::unexpected{engine::render::Renderer::StartFailure{
+                .reason = reason == cpuFailureReasons.end()
+                              ? std::nullopt
+                              : std::optional<std::string>{reason->second}}};
         }
         return std::make_unique<FakeRenderer>(
             record,
