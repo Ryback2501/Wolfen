@@ -3,6 +3,7 @@
 #include "command_line.hpp"
 #include "game.hpp"
 #include "platform/window.hpp"
+#include "render/graphics_api.hpp"
 
 #include <cstddef>
 #include <exception>
