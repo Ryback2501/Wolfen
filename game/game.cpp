@@ -141,7 +141,7 @@ Game::Outcome Game::runWithCpu(const Window::Placement& placement) {
     std::vector<GraphicsApi> triedGraphicsApis;
     std::vector<RendererStart> rendererStarts;
     for (const GraphicsApi graphicsApi : cpuGraphicsApis) {
-        if (std::ranges::find(availableGraphicsApis, graphicsApi) == availableGraphicsApis.end()) {
+        if (!std::ranges::contains(availableGraphicsApis, graphicsApi)) {
             continue;
         }
         // When this one has no CPU device, the next one is tried.

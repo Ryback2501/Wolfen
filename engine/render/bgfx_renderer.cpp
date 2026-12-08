@@ -1,5 +1,6 @@
 #include "render/bgfx_renderer.hpp"
 
+#include "core/first_match.hpp"
 #include "render/graphics_api.hpp"
 
 #include <bgfx/bgfx.h>
@@ -55,12 +56,10 @@ static_assert(
 
 // The graphics API for a bgfx renderer type; GraphicsApi::Other for a type Wolfen does not name.
 GraphicsApi graphicsApiOf(bgfx::RendererType::Enum bgfxType) {
-    for (const BgfxTypeRow& row : bgfxTypes) {
-        if (row.bgfxType == bgfxType) {
-            return row.graphicsApi;
-        }
-    }
-    return GraphicsApi::Other;
+    const BgfxTypeRow* row = firstMatch(bgfxTypes, [bgfxType](const BgfxTypeRow& candidate) {
+        return candidate.bgfxType == bgfxType;
+    });
+    return row != nullptr ? row->graphicsApi : GraphicsApi::Other;
 }
 
 // The bgfx renderer type for a graphics API Wolfen names. The rows are in GraphicsApi's order, so
@@ -152,7 +151,7 @@ std::vector<GraphicsApi> BgfxRenderer::availableGraphicsApis() {
         }
 #endif
         if (graphicsApi != GraphicsApi::Other &&
-            std::ranges::find(graphicsApis, graphicsApi) == graphicsApis.end()) {
+            !std::ranges::contains(graphicsApis, graphicsApi)) {
             graphicsApis.push_back(graphicsApi);
         }
     }
