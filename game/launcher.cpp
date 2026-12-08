@@ -32,32 +32,30 @@ template <typename... Lambdas> struct Overloaded : Lambdas... {
 template <typename... Lambdas> Overloaded(Lambdas...) -> Overloaded<Lambdas...>;
 
 // Says that the chosen graphics API could not start, and why when the engine knows it.
-void printChosenGraphicsApiFailed(std::ostream& err, GraphicsApi graphicsApi,
+void printChosenGraphicsApiFailed(std::ostream& errorOutput, GraphicsApi graphicsApi,
                                   const Game::ChosenGraphicsApiFailed& failure) {
-    err << "Graphics API '" << CommandLine::graphicsApiName(graphicsApi)
-        << "' could not be started on this computer";
+    errorOutput << "Graphics API '" << CommandLine::graphicsApiName(graphicsApi)
+                << "' could not be started on this computer";
     if (failure.reason) {
-        err << ": " << *failure.reason;
+        errorOutput << ": " << *failure.reason;
     }
-    err << ".\n";
+    errorOutput << ".\n";
 }
 
 // Says that no graphics API can draw with the CPU, then why each one tried failed, in the order
 // tried.
-void printNoCpuGraphicsApi(std::ostream& err, const Game::NoCpuGraphicsApi& failure) {
-    err << "No graphics API can draw with the CPU on this computer.\n";
+void printNoCpuGraphicsApi(std::ostream& errorOutput, const Game::NoCpuGraphicsApi& failure) {
+    errorOutput << "No graphics API can draw with the CPU on this computer.\n";
     for (const Game::CpuStartFailure& cpuStartFailure : failure.failures) {
-        err << "  " << CommandLine::graphicsApiName(cpuStartFailure.graphicsApi) << ": "
-            << cpuStartFailure.reason.value_or("it could not start") << ".\n";
+        errorOutput << "  " << CommandLine::graphicsApiName(cpuStartFailure.graphicsApi) << ": "
+                    << cpuStartFailure.reason.value_or("it could not start") << ".\n";
     }
 }
 
 } // namespace
 
-Launcher::Launcher(std::ostream& out, std::ostream& err, GraphicsSystem& graphicsSystem,
-                   SettingsFile settingsFile)
-    : out_{&out}, err_{&err}, graphicsSystem_{&graphicsSystem},
-      settingsFile_{std::move(settingsFile)} {}
+Launcher::Launcher(Console console, GraphicsSystem& graphicsSystem, SettingsFile settingsFile)
+    : console_{console}, graphicsSystem_{&graphicsSystem}, settingsFile_{std::move(settingsFile)} {}
 
 int Launcher::run(std::span<const std::string_view> words) {
     const std::vector<GraphicsApi> availableGraphicsApis = graphicsSystem_->availableGraphicsApis();
@@ -65,13 +63,14 @@ int Launcher::run(std::span<const std::string_view> words) {
 
     switch (commandLine.action()) {
     case CommandLine::Action::Help:
-        *out_ << CommandLine::usage(availableGraphicsApis);
+        console_.output.get() << CommandLine::usage(availableGraphicsApis);
         return 0;
     case CommandLine::Action::Version:
-        *out_ << Game::name() << '\n';
+        console_.output.get() << Game::name() << '\n';
         return 0;
     case CommandLine::Action::Error:
-        *err_ << commandLine.errorMessage() << '\n' << CommandLine::hint() << '\n';
+        console_.errorOutput.get() << commandLine.errorMessage() << '\n'
+                                   << CommandLine::hint() << '\n';
         return 1;
     case CommandLine::Action::Run:
         break;
@@ -84,7 +83,7 @@ int Launcher::runGame(const CommandLine& commandLine) {
     const Window::Placement placement{.windowMode = commandLine.windowMode(),
                                       .screen = settingsFile_.screen()};
     const std::optional<GraphicsApi> graphicsApi = commandLine.graphicsApi();
-    Game game{*out_, *err_, *graphicsSystem_};
+    Game game{console_, *graphicsSystem_};
     const Game::Outcome outcome = commandLine.isSoftwareAsked() ? game.runWithCpu(placement)
                                                                 : game.run(graphicsApi, placement);
     // After a normal quit the screen is saved; an unknown one is not, so the one saved before is
@@ -97,11 +96,12 @@ int Launcher::runGame(const CommandLine& commandLine) {
     const Overloaded exitCodeAfter{
         [](const Game::Ended& /*ended*/) { return 0; },
         [this, &graphicsApi](const Game::ChosenGraphicsApiFailed& failure) {
-            printChosenGraphicsApiFailed(*err_, graphicsApi.value_or(GraphicsApi::Other), failure);
+            printChosenGraphicsApiFailed(console_.errorOutput.get(),
+                                         graphicsApi.value_or(GraphicsApi::Other), failure);
             return 1;
         },
         [this](const Game::NoCpuGraphicsApi& failure) {
-            printNoCpuGraphicsApi(*err_, failure);
+            printNoCpuGraphicsApi(console_.errorOutput.get(), failure);
             return 1;
         },
         [](const Game::CouldNotStart& /*failure*/) {
@@ -113,7 +113,7 @@ int Launcher::runGame(const CommandLine& commandLine) {
 
 void Launcher::saveScreen(const Screen& screen) const {
     if (const auto saved = settingsFile_.save(screen); !saved) {
-        *err_ << "Warning: " << saved.error() << '\n';
+        console_.errorOutput.get() << "Warning: " << saved.error() << '\n';
     }
 }
 
@@ -137,11 +137,12 @@ int Launcher::run(int argc, char** argv) {
 }
 
 void Launcher::reportUnexpectedError(std::string_view text) const {
-    *err_ << "Wolfen stopped because of an unexpected error";
+    std::ostream& errorOutput = console_.errorOutput;
+    errorOutput << "Wolfen stopped because of an unexpected error";
     if (text.empty()) {
-        *err_ << ".\n";
+        errorOutput << ".\n";
     } else {
-        *err_ << ": " << text << '\n';
+        errorOutput << ": " << text << '\n';
     }
 }
 

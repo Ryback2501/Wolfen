@@ -3,10 +3,10 @@
 
 #include "app/graphics_system.hpp"
 #include "command_line.hpp"
+#include "console.hpp"
 #include "platform/screen.hpp"
 #include "settings_file.hpp"
 
-#include <iosfwd>
 #include <span>
 #include <string_view>
 
@@ -18,7 +18,7 @@ namespace wolfen::game {
 // screen it was on, when the system can say which one it was.
 class Launcher {
   public:
-    Launcher(std::ostream& out, std::ostream& err, engine::app::GraphicsSystem& graphicsSystem,
+    Launcher(Console console, engine::app::GraphicsSystem& graphicsSystem,
              SettingsFile settingsFile);
 
     // Handles the words typed after the program's name; returns the program's exit code.
@@ -37,8 +37,7 @@ class Launcher {
     // Prints the line for an error nobody expected, with its text when it has one.
     void reportUnexpectedError(std::string_view text) const;
 
-    std::ostream* out_;
-    std::ostream* err_;
+    Console console_;
     engine::app::GraphicsSystem* graphicsSystem_;
     SettingsFile settingsFile_;
 };

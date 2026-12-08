@@ -1,6 +1,7 @@
 #ifndef WOLFEN_TESTS_RUNS_HPP
 #define WOLFEN_TESTS_RUNS_HPP
 
+#include "console.hpp"
 #include "core/version.hpp"
 #include "fake_graphics.hpp"
 #include "game.hpp"
@@ -42,12 +43,13 @@ class RunOutput {
   protected:
     RunOutput() = default;
 
-    // The streams the run prints to.
+    // The stream the run prints its normal output to.
     [[nodiscard]] std::ostringstream& outStream() {
         return out_;
     }
-    [[nodiscard]] std::ostringstream& errStream() {
-        return err_;
+    // The console the run prints to: its two streams.
+    [[nodiscard]] game::Console console() {
+        return {.output = out_, .errorOutput = err_};
     }
 
   private:
@@ -80,7 +82,7 @@ class GameRun final : public RunOutput {
     // when the window opened.
     game::Game watchedGame(FakeGraphicsSystem& graphicsSystem) {
         graphicsSystem.watchedOutput = &outStream();
-        return game::Game{outStream(), errStream(), graphicsSystem};
+        return game::Game{console(), graphicsSystem};
     }
 
     game::Game::Outcome outcome_;
@@ -138,7 +140,7 @@ class LauncherRun final : public RunOutput {
   private:
     // A launcher printing to this run's streams.
     game::Launcher launcher(FakeGraphicsSystem& graphicsSystem, game::SettingsFile settingsFile) {
-        return game::Launcher{outStream(), errStream(), graphicsSystem, std::move(settingsFile)};
+        return game::Launcher{console(), graphicsSystem, std::move(settingsFile)};
     }
 
     // The game's folder, made only for a run that is not given one. Declared first, so it can be

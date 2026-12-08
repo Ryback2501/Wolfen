@@ -2,6 +2,7 @@
 #define WOLFEN_GAME_GAME_HPP
 
 #include "app/graphics_system.hpp"
+#include "console.hpp"
 #include "platform/screen.hpp"
 #include "platform/window.hpp"
 #include "render/graphics_api.hpp"
@@ -9,7 +10,6 @@
 
 #include <expected>
 #include <functional>
-#include <iosfwd>
 #include <memory>
 #include <optional>
 #include <span>
@@ -19,9 +19,8 @@
 
 namespace wolfen::game {
 
-// The Wolfen game. It talks to people through the two streams it is given (normal output and
-// errors) and draws through the graphics system. The start options are read before it starts, by
-// the launcher.
+// The Wolfen game. It talks to people through the console it is given and draws through the
+// graphics system. The start options are read before it starts, by the launcher.
 class Game {
   public:
     // Played until the player quit.
@@ -49,7 +48,7 @@ class Game {
     // How a run of the game ended.
     using Outcome = std::variant<Ended, ChosenGraphicsApiFailed, CouldNotStart, NoCpuGraphicsApi>;
 
-    Game(std::ostream& out, std::ostream& err, engine::app::GraphicsSystem& graphicsSystem);
+    Game(Console console, engine::app::GraphicsSystem& graphicsSystem);
 
     // "Wolfen" and the version, for example "Wolfen v1.2.3".
     [[nodiscard]] static std::string name();
@@ -80,8 +79,7 @@ class Game {
     runWith(const engine::platform::Window::Placement& placement,
             std::span<const RendererStart> rendererStarts);
 
-    std::ostream* out_;
-    std::ostream* err_;
+    Console console_;
     engine::app::GraphicsSystem* graphicsSystem_;
 };
 
