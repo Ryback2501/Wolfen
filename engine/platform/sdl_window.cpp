@@ -36,40 +36,37 @@ std::optional<std::string> currentVideoDriver() {
     return std::string{videoDriver};
 }
 
-// Adds the Window::Event an SDL event stands for, if any.
-void addWindowEvent(const SDL_Event& event, std::vector<Window::Event>& events) {
+// The Window::Event an SDL event stands for, or nullopt when it stands for none.
+std::optional<Window::Event> windowEventFor(const SDL_Event& event) {
     switch (event.type) {
     case SDL_EVENT_QUIT:
     case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
-        events.push_back(Window::Event::CloseRequested);
-        break;
+        return Window::Event::CloseRequested;
     case SDL_EVENT_KEY_DOWN:
         // A key held down repeats; only the first press counts.
         if (event.key.repeat) {
-            break;
+            return std::nullopt;
         }
         if (event.key.key == SDLK_ESCAPE) {
-            events.push_back(Window::Event::EscapePressed);
-        } else if (event.key.key == SDLK_F11) {
-            events.push_back(Window::Event::FullscreenKeyPressed);
+            return Window::Event::EscapePressed;
         }
-        break;
+        if (event.key.key == SDLK_F11) {
+            return Window::Event::FullscreenKeyPressed;
+        }
+        return std::nullopt;
     case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
-        events.push_back(Window::Event::Resized);
-        break;
+        return Window::Event::Resized;
     case SDL_EVENT_WINDOW_MINIMIZED:
     case SDL_EVENT_WINDOW_OCCLUDED:
     case SDL_EVENT_WINDOW_HIDDEN:
-        events.push_back(Window::Event::Hidden);
-        break;
+        return Window::Event::Hidden;
     case SDL_EVENT_WINDOW_RESTORED:
     case SDL_EVENT_WINDOW_MAXIMIZED:
     case SDL_EVENT_WINDOW_EXPOSED:
     case SDL_EVENT_WINDOW_SHOWN:
-        events.push_back(Window::Event::Shown);
-        break;
+        return Window::Event::Shown;
     default:
-        break;
+        return std::nullopt;
     }
 }
 
@@ -82,7 +79,7 @@ std::optional<Screen> screenOf(SDL_DisplayID display) {
         return std::nullopt;
     }
     Screen screen{.name = name, .position = std::nullopt};
-    if (SDL_Rect bounds; SDL_GetDisplayBounds(display, &bounds)) {
+    if (SDL_Rect bounds{}; SDL_GetDisplayBounds(display, &bounds)) {
         screen.position = Point{.x = bounds.x, .y = bounds.y};
     }
     return screen;
@@ -200,13 +197,15 @@ SdlWindow::SdlWindow(const Window::Request& request)
 
 std::vector<Window::Event> SdlWindow::pollEvents() {
     std::vector<Window::Event> events;
-    SDL_Event event;
+    SDL_Event event{};
     while (SDL_PollEvent(&event)) {
         if (event.type == SDL_EVENT_WINDOW_LEAVE_FULLSCREEN) {
             firstWindowedSize_.reset();
             windowedPlacement_.reset();
         }
-        addWindowEvent(event, events);
+        if (const std::optional<Window::Event> windowEvent = windowEventFor(event)) {
+            events.push_back(*windowEvent);
+        }
     }
     return events;
 }
