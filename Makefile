@@ -28,6 +28,12 @@ CMAKE_BUILD := cmake --build $(BUILD_DIR) --config $(CONFIG) --parallel
 # targets that use it (lint, fmt), not for every target.
 SOURCES = $(shell find engine game tests \( -name '*.cpp' -o -name '*.hpp' \) 2>/dev/null)
 
+# How many files clang-tidy checks at once: one per core. nproc on Linux and Windows (Git Bash),
+# sysctl on macOS.
+CORES = $(shell nproc 2>/dev/null || sysctl -n hw.ncpu)
+# One log per file clang-tidy checks, so the findings of files checked at the same time never mix.
+LINT_LOGS := $(BUILD_DIR)/lint-logs
+
 .PHONY: deps build test run lint fmt
 
 deps:
@@ -55,9 +61,19 @@ test: $(CONFIGURED)
 run: build
 	./$(DIST_DIR)/wolfen$(EXE) $(ARGS)
 
+# clang-tidy runs once per file, CORES at a time, each into its own log. The largest files start
+# first (`ls -S`), so the slowest one runs alongside the others instead of alone at the end. When
+# all runs have ended, the logs of this run's files are printed one after another; a finding in
+# any file fails lint.
 lint: $(CONFIGURED)
 	clang-format --dry-run --Werror $(SOURCES)
-	clang-tidy -p $(BUILD_DIR) --quiet $(filter %.cpp,$(SOURCES))
+	mkdir -p $(LINT_LOGS)
+	files='$(filter %.cpp,$(SOURCES))'; status=0; \
+	ls -S $$files | xargs -n 1 -P $(CORES) bash -c \
+	  'clang-tidy -p $(BUILD_DIR) --quiet "$$1" > "$(LINT_LOGS)/$${1//\//_}.log" 2>&1' _ \
+	  || status=$$?; \
+	for file in $$files; do cat "$(LINT_LOGS)/$${file//\//_}.log"; done; \
+	exit $$status
 
 fmt:
 	clang-format -i $(SOURCES)
