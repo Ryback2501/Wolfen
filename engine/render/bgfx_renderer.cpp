@@ -138,12 +138,12 @@ std::uint32_t packedColour(Colour colour) {
 } // namespace
 
 std::vector<GraphicsApi> BgfxRenderer::availableGraphicsApis() {
-    std::array<bgfx::RendererType::Enum, bgfx::RendererType::Count> bgfxTypes{};
-    const std::uint8_t bgfxTypeCount =
-        bgfx::getSupportedRenderers(static_cast<std::uint8_t>(bgfxTypes.size()), bgfxTypes.data());
+    std::array<bgfx::RendererType::Enum, bgfx::RendererType::Count> supportedBgfxTypes{};
+    const std::uint8_t supportedBgfxTypeCount = bgfx::getSupportedRenderers(
+        static_cast<std::uint8_t>(supportedBgfxTypes.size()), supportedBgfxTypes.data());
     std::vector<GraphicsApi> graphicsApis;
-    for (std::size_t i = 0; i < bgfxTypeCount; ++i) {
-        const GraphicsApi graphicsApi = graphicsApiOf(bgfxTypes.at(i));
+    for (std::size_t i = 0; i < supportedBgfxTypeCount; ++i) {
+        const GraphicsApi graphicsApi = graphicsApiOf(supportedBgfxTypes.at(i));
 #ifndef _WIN32
         // bgfx also builds Direct3D outside Windows (for layers such as DXVK) and reports it as
         // supported, although it cannot start on a normal Linux desktop.
