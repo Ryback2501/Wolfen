@@ -37,9 +37,11 @@ class BgfxRenderer final : public Renderer {
     static std::vector<GraphicsApi> availableGraphicsApis();
 
     // Starts on the given graphics API and no other one; without one, lets bgfx pick the best one
-    // for this computer, falling back to another if it fails. On Device::Cpu, a start on
-    // anything but a CPU device counts as failed. Returns the renderer, or why it could not start:
-    // the window has no handle, or it started on a graphics card; no reason when bgfx said no.
+    // for this computer, falling back to another if it fails. The given one must be one Wolfen
+    // names: Other is a programming error, and throws std::invalid_argument. On Device::Cpu, a
+    // start on anything but a CPU device counts as failed. Returns the renderer, or why it could
+    // not start: the window has no handle, or it started on a graphics card; no reason when bgfx
+    // said no.
     [[nodiscard]] static std::expected<std::unique_ptr<BgfxRenderer>, StartFailure>
     start(const platform::Window& window, std::optional<GraphicsApi> graphicsApi = std::nullopt,
           Device device = Device::Best);

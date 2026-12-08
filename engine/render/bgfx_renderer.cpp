@@ -12,6 +12,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <stdexcept>
 #include <string>
 
 namespace wolfen::engine::render {
@@ -63,8 +64,11 @@ GraphicsApi graphicsApiOf(bgfx::RendererType::Enum bgfxType) {
 }
 
 // The bgfx renderer type for a graphics API Wolfen names. The rows are in GraphicsApi's order, so
-// its value is its place in the table; Other has none, and .at() rejects it.
+// its value is its place in the table.
 bgfx::RendererType::Enum bgfxTypeOf(GraphicsApi graphicsApi) {
+    if (graphicsApi == GraphicsApi::Other) {
+        throw std::invalid_argument{"GraphicsApi::Other has no bgfx type"};
+    }
     return bgfxTypes.at(static_cast<std::size_t>(graphicsApi)).bgfxType;
 }
 
