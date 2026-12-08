@@ -6,6 +6,7 @@
 
 #include <cstddef>
 #include <exception>
+#include <expected>
 #include <optional>
 #include <ostream>
 #include <span>
@@ -58,34 +59,35 @@ Launcher::Launcher(Console console, GraphicsSystem& graphicsSystem, SettingsFile
     : console_{console}, graphicsSystem_{&graphicsSystem}, settingsFile_{std::move(settingsFile)} {}
 
 int Launcher::run(std::span<const std::string_view> words) {
-    const std::vector<GraphicsApi> availableGraphicsApis = graphicsSystem_->availableGraphicsApis();
-    const CommandLine commandLine{words, availableGraphicsApis};
-
-    switch (commandLine.action()) {
-    case CommandLine::Action::Help:
-        console_.output.get() << CommandLine::usage(availableGraphicsApis);
-        return 0;
-    case CommandLine::Action::Version:
-        console_.output.get() << Game::name() << '\n';
-        return 0;
-    case CommandLine::Action::Error:
-        console_.errorOutput.get() << commandLine.errorMessage() << '\n'
-                                   << CommandLine::hint() << '\n';
+    const CommandLine commandLine{graphicsSystem_->availableGraphicsApis()};
+    const std::expected<CommandLine::StartRequest, std::string> request = commandLine.read(words);
+    if (!request) {
+        console_.errorOutput.get() << request.error() << '\n' << CommandLine::hint() << '\n';
         return 1;
-    case CommandLine::Action::Run:
-        break;
     }
-    return runGame(commandLine);
+    // The program's exit code for each request.
+    const Overloaded exitCodeAfter{
+        [this, &commandLine](const CommandLine::ShowHelp& /*showHelp*/) {
+            console_.output.get() << commandLine.usage();
+            return 0;
+        },
+        [this](const CommandLine::ShowVersion& /*showVersion*/) {
+            console_.output.get() << Game::name() << '\n';
+            return 0;
+        },
+        [this](const CommandLine::PlayOptions& playOptions) { return runGame(playOptions); },
+    };
+    return std::visit(exitCodeAfter, *request);
 }
 
-int Launcher::runGame(const CommandLine& commandLine) {
+int Launcher::runGame(const CommandLine::PlayOptions& playOptions) {
     // The settings file is read only now, just before the window opens: the screen to open on.
-    const Window::Placement placement{.windowMode = commandLine.windowMode(),
+    const Window::Placement placement{.windowMode = playOptions.windowMode,
                                       .screen = settingsFile_.screen()};
-    const std::optional<GraphicsApi> graphicsApi = commandLine.graphicsApi();
+    const std::optional<GraphicsApi> graphicsApi = playOptions.graphicsApi;
     Game game{console_, *graphicsSystem_};
-    const Game::Outcome outcome = commandLine.isSoftwareAsked() ? game.runWithCpu(placement)
-                                                                : game.run(graphicsApi, placement);
+    const Game::Outcome outcome =
+        playOptions.isSoftwareAsked ? game.runWithCpu(placement) : game.run(graphicsApi, placement);
     // After a normal quit the screen is saved; an unknown one is not, so the one saved before is
     // kept.
     if (const auto* ended = std::get_if<Game::Ended>(&outcome);
