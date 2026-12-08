@@ -1,7 +1,6 @@
 #include "render/bgfx_renderer.hpp"
 
-#include "render/graphics_api_name.hpp"
-#include "render/graphics_api_table.hpp"
+#include "render/graphics_api.hpp"
 
 #include <bgfx/bgfx.h>
 
@@ -22,16 +21,56 @@ namespace {
 constexpr bgfx::ViewId mainView = 0;
 constexpr std::uint32_t resetFlags = BGFX_RESET_VSYNC; // one frame per screen refresh
 
+// A graphics API Wolfen names, and bgfx's renderer type for it.
+struct BgfxTypeRow {
+    GraphicsApi graphicsApi;
+    bgfx::RendererType::Enum bgfxType;
+};
+
+// In the order of GraphicsApi, one row for every value before Other.
+constexpr std::array bgfxTypes{
+    BgfxTypeRow{.graphicsApi = GraphicsApi::Vulkan, .bgfxType = bgfx::RendererType::Vulkan},
+    BgfxTypeRow{.graphicsApi = GraphicsApi::OpenGL, .bgfxType = bgfx::RendererType::OpenGL},
+    BgfxTypeRow{.graphicsApi = GraphicsApi::Metal, .bgfxType = bgfx::RendererType::Metal},
+    BgfxTypeRow{.graphicsApi = GraphicsApi::Direct3D11, .bgfxType = bgfx::RendererType::Direct3D11},
+    BgfxTypeRow{.graphicsApi = GraphicsApi::Direct3D12, .bgfxType = bgfx::RendererType::Direct3D12},
+};
+
+// A GraphicsApi value added before Other without its row (or rows out of order) stops the build.
+static_assert(
+    [] {
+        if (bgfxTypes.size() != static_cast<std::size_t>(GraphicsApi::Other)) {
+            return false;
+        }
+        for (std::size_t i = 0; i < bgfxTypes.size(); ++i) {
+            if (static_cast<std::size_t>(bgfxTypes.at(i).graphicsApi) != i) {
+                return false;
+            }
+        }
+        return true;
+    }(),
+    "bgfxTypes needs one row for every GraphicsApi value before Other, in GraphicsApi's order "
+    "(engine/render/bgfx_renderer.cpp)");
+
 // The graphics API for a bgfx renderer type; GraphicsApi::Other for a type Wolfen does not name.
 GraphicsApi graphicsApiOf(bgfx::RendererType::Enum bgfxType) {
-    const GraphicsApiTable::Row* row = GraphicsApiTable::row(bgfxType);
-    return row == nullptr ? GraphicsApi::Other : row->graphicsApi;
+    for (const BgfxTypeRow& row : bgfxTypes) {
+        if (row.bgfxType == bgfxType) {
+            return row.graphicsApi;
+        }
+    }
+    return GraphicsApi::Other;
 }
 
-// The bgfx renderer type for a graphics API; for GraphicsApi::Other, "let bgfx choose".
+// The bgfx renderer type for a graphics API Wolfen names. The rows are in GraphicsApi's order, so
+// its value is its place in the table; Other has none, and .at() rejects it.
 bgfx::RendererType::Enum bgfxTypeOf(GraphicsApi graphicsApi) {
-    const GraphicsApiTable::Row* row = GraphicsApiTable::row(graphicsApi);
-    return row == nullptr ? bgfx::RendererType::Count : row->bgfxType;
+    return bgfxTypes.at(static_cast<std::size_t>(graphicsApi)).bgfxType;
+}
+
+// Whether the graphics API is a version of Direct3D.
+bool isDirect3D(GraphicsApi graphicsApi) {
+    return graphicsApi == GraphicsApi::Direct3D11 || graphicsApi == GraphicsApi::Direct3D12;
 }
 
 // Makes the main view cover the whole window. bgfx works out a view's size only when it is set, so
@@ -104,7 +143,7 @@ std::vector<GraphicsApi> BgfxRenderer::availableGraphicsApis() {
 #ifndef _WIN32
         // bgfx also builds Direct3D outside Windows (for layers such as DXVK) and reports it as
         // supported, although it cannot start on a normal Linux desktop.
-        if (graphicsApi == GraphicsApi::Direct3D11 || graphicsApi == GraphicsApi::Direct3D12) {
+        if (isDirect3D(graphicsApi)) {
             continue;
         }
 #endif
@@ -132,15 +171,14 @@ BgfxRenderer::start(const platform::Window& window, std::optional<GraphicsApi> g
 
     bgfx::Init init;
     // The chosen graphics API and nothing else, or the best one for this computer with fallback.
-    const bool hasChosenGraphicsApi = graphicsApi.has_value() && *graphicsApi != GraphicsApi::Other;
-    init.type = hasChosenGraphicsApi ? bgfxTypeOf(*graphicsApi) : bgfx::RendererType::Count;
-    init.fallback = !hasChosenGraphicsApi;
+    init.type = graphicsApi ? bgfxTypeOf(*graphicsApi) : bgfx::RendererType::Count;
+    init.fallback = !graphicsApi;
     if (device == Device::Cpu) {
         // Direct3D picks the adapter with these ids: WARP's, as other Microsoft adapters (a virtual
         // machine's or a remote session's display) may come first. bgfx looks only at the first
         // four adapters and WARP is listed last, so a computer with more misses it; this is
         // accepted. Vulkan picks the device bgfx marks with its software id: a device of type CPU.
-        if (graphicsApi == GraphicsApi::Direct3D11 || graphicsApi == GraphicsApi::Direct3D12) {
+        if (graphicsApi && isDirect3D(*graphicsApi)) {
             init.vendorId = BGFX_PCI_ID_MICROSOFT;
             init.deviceId = warpDeviceId;
         } else {
@@ -170,7 +208,7 @@ BgfxRenderer::start(const platform::Window& window, std::optional<GraphicsApi> g
     }
     const bgfx::RendererType::Enum bgfxType = bgfx::getRendererType();
     renderer->displayName_ =
-        GraphicsApiName::displayName(graphicsApiOf(bgfxType), bgfx::getRendererName(bgfxType));
+        displayNameOf(graphicsApiOf(bgfxType), bgfx::getRendererName(bgfxType));
     renderer->drawsWithCpu_ = deviceDrawsWithCpu(*bgfx::getCaps());
     if (device == Device::Cpu && !renderer->drawsWithCpu_) {
         // bgfx falls back to a graphics card when it finds no CPU device.
@@ -180,6 +218,11 @@ BgfxRenderer::start(const platform::Window& window, std::optional<GraphicsApi> g
     }
     fitMainViewToWindow();
     return renderer;
+}
+
+std::string_view BgfxRenderer::displayNameOf(GraphicsApi graphicsApi, std::string_view bgfxName) {
+    // Qualified: inside BgfxRenderer, the plain name would be its own displayName().
+    return graphicsApi == GraphicsApi::Other ? bgfxName : render::displayName(graphicsApi);
 }
 
 BgfxRenderer::~BgfxRenderer() {

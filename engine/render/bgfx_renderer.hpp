@@ -10,6 +10,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace wolfen::engine::render {
@@ -42,6 +43,11 @@ class BgfxRenderer final : public Renderer {
     [[nodiscard]] static std::expected<std::unique_ptr<BgfxRenderer>, StartFailure>
     start(const platform::Window& window, std::optional<GraphicsApi> graphicsApi = std::nullopt,
           Device device = Device::Best);
+
+    // The name a renderer shows for the graphics API bgfx runs: Wolfen's display name, or
+    // bgfxName, bgfx's own name, for a graphics API Wolfen does not name.
+    [[nodiscard]] static std::string_view displayNameOf(GraphicsApi graphicsApi,
+                                                        std::string_view bgfxName);
 
     // Only start() can call it (see Key), once bgfx is running. From then on the renderer owns
     // bgfx: its destructor shuts bgfx down.
