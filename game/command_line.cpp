@@ -1,5 +1,7 @@
 #include "command_line.hpp"
 
+#include "core/first_match.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -15,6 +17,7 @@
 
 namespace wolfen::game {
 
+using engine::firstMatch;
 using engine::platform::WindowMode;
 using engine::render::GraphicsApi;
 using engine::render::graphicsApiNamed;
@@ -86,22 +89,10 @@ std::string shownOption(const OptionRow& row) {
                            : std::string{row.name};
 }
 
-// The first row of the table that `matches` accepts, or null. A plain loop returning a pointer, so
-// the code does not depend on whether the library's array iterators are pointers.
-template <typename Row, std::size_t rowCount, typename Matches>
-constexpr const Row* firstRow(const std::array<Row, rowCount>& table, const Matches& matches) {
-    for (const Row& row : table) {
-        if (matches(row)) {
-            return &row;
-        }
-    }
-    return nullptr;
-}
-
 // The option's row. Used only for the constants below, which are worked out while compiling: an
 // option with no row leaves nothing to follow, and the build fails there.
 constexpr const OptionRow& rowOf(Option option) {
-    return *firstRow(options, [option](const OptionRow& row) { return row.option == option; });
+    return *firstMatch(options, [option](const OptionRow& row) { return row.option == option; });
 }
 
 // The help option's row: it wins over everything, and the hint line after an error names it.
@@ -160,7 +151,7 @@ struct TypedOption {
 std::vector<TypedOption> typedOptions(std::span<const std::string_view> words) {
     std::vector<TypedOption> typed;
     for (auto word = words.begin(); word != words.end(); ++word) {
-        const OptionRow* row = firstRow(
+        const OptionRow* row = firstMatch(
             options, [word](const OptionRow& candidate) { return candidate.name == *word; });
         const auto next = std::next(word);
         const bool valueFollows =

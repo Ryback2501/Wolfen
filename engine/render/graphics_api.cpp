@@ -1,5 +1,7 @@
 #include "render/graphics_api.hpp"
 
+#include "core/first_match.hpp"
+
 #include <array>
 #include <cstddef>
 #include <optional>
@@ -65,12 +67,10 @@ std::string_view shortName(GraphicsApi graphicsApi) {
 }
 
 std::optional<GraphicsApi> graphicsApiNamed(std::string_view name) {
-    for (const NamesRow& row : graphicsApiNames) {
-        if (row.shortName == name) {
-            return row.graphicsApi;
-        }
-    }
-    return std::nullopt;
+    const NamesRow* row = firstMatch(graphicsApiNames, [name](const NamesRow& candidate) {
+        return candidate.shortName == name;
+    });
+    return row != nullptr ? std::optional{row->graphicsApi} : std::nullopt;
 }
 
 } // namespace wolfen::engine::render
