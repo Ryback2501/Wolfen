@@ -115,6 +115,57 @@ SDL_DisplayID displayFor(const std::optional<Screen>& savedScreen) {
     return index ? namedDisplays[*index] : SDL_GetPrimaryDisplay();
 }
 
+// A set of SDL properties, released when this object is destroyed.
+class Properties {
+  public:
+    // Throws StartupError when SDL cannot make one.
+    Properties() : id_{SDL_CreateProperties()} {
+        if (id_ == 0) {
+            throw StartupError{sdlError("could not prepare the window")};
+        }
+    }
+    Properties(const Properties&) = delete;
+    Properties& operator=(const Properties&) = delete;
+    // Moving leaves the moved-from object empty (0), which SDL_DestroyProperties ignores.
+    Properties(Properties&& other) noexcept : id_{std::exchange(other.id_, 0)} {}
+    Properties& operator=(Properties&&) = delete;
+    ~Properties() {
+        SDL_DestroyProperties(id_);
+    }
+
+    [[nodiscard]] SDL_PropertiesID id() const {
+        return id_;
+    }
+
+  private:
+    SDL_PropertiesID id_;
+};
+
+// What SDL needs to open the window the request asks for, on the screen it names.
+Properties windowCreationProperties(const Window::Request& request) {
+    Properties properties;
+    const auto centredPosition = static_cast<std::int64_t>(
+        SDL_WINDOWPOS_CENTERED_DISPLAY(displayFor(request.placement.screen)));
+    SDL_SetStringProperty(properties.id(), SDL_PROP_WINDOW_CREATE_TITLE_STRING,
+                          request.title.c_str());
+    SDL_SetNumberProperty(properties.id(), SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER,
+                          request.windowedSize.width);
+    SDL_SetNumberProperty(properties.id(), SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER,
+                          request.windowedSize.height);
+    SDL_SetNumberProperty(properties.id(), SDL_PROP_WINDOW_CREATE_X_NUMBER, centredPosition);
+    SDL_SetNumberProperty(properties.id(), SDL_PROP_WINDOW_CREATE_Y_NUMBER, centredPosition);
+    SDL_SetBooleanProperty(properties.id(), SDL_PROP_WINDOW_CREATE_RESIZABLE_BOOLEAN,
+                           request.isResizable);
+    SDL_SetBooleanProperty(properties.id(), SDL_PROP_WINDOW_CREATE_HIGH_PIXEL_DENSITY_BOOLEAN,
+                           true);
+    // Fullscreen covers the screen that holds the window's centre: the chosen one, as the window
+    // is centred there. No fullscreen mode is ever set, so it is borderless at the screen's own
+    // resolution and the screen's mode never changes.
+    SDL_SetBooleanProperty(properties.id(), SDL_PROP_WINDOW_CREATE_FULLSCREEN_BOOLEAN,
+                           request.placement.windowMode == WindowMode::Fullscreen);
+    return properties;
+}
+
 } // namespace
 
 SdlWindow::VideoSystem::VideoSystem() {
@@ -133,39 +184,18 @@ SdlWindow::VideoSystem::~VideoSystem() {
     SDL_QuitSubSystem(SDL_INIT_VIDEO);
 }
 
-SdlWindow::SdlWindow(const Window::Request& request) {
-    if (request.placement.windowMode == WindowMode::Fullscreen) {
-        firstWindowedSize_ = request.windowedSize;
-    }
+void SdlWindow::SdlWindowDeleter::operator()(SDL_Window* sdlWindow) const {
+    SDL_DestroyWindow(sdlWindow);
+}
 
-    const SDL_PropertiesID properties = SDL_CreateProperties();
-    const auto centredPosition = static_cast<std::int64_t>(
-        SDL_WINDOWPOS_CENTERED_DISPLAY(displayFor(request.placement.screen)));
-    SDL_SetStringProperty(properties, SDL_PROP_WINDOW_CREATE_TITLE_STRING, request.title.c_str());
-    SDL_SetNumberProperty(properties, SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER,
-                          request.windowedSize.width);
-    SDL_SetNumberProperty(properties, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER,
-                          request.windowedSize.height);
-    SDL_SetNumberProperty(properties, SDL_PROP_WINDOW_CREATE_X_NUMBER, centredPosition);
-    SDL_SetNumberProperty(properties, SDL_PROP_WINDOW_CREATE_Y_NUMBER, centredPosition);
-    SDL_SetBooleanProperty(properties, SDL_PROP_WINDOW_CREATE_RESIZABLE_BOOLEAN,
-                           request.isResizable);
-    SDL_SetBooleanProperty(properties, SDL_PROP_WINDOW_CREATE_HIGH_PIXEL_DENSITY_BOOLEAN, true);
-    // Fullscreen covers the screen that holds the window's centre: the chosen one, as the window
-    // is centred there. No fullscreen mode is ever set, so it is borderless at the screen's own
-    // resolution and the screen's mode never changes.
-    SDL_SetBooleanProperty(properties, SDL_PROP_WINDOW_CREATE_FULLSCREEN_BOOLEAN,
-                           request.placement.windowMode == WindowMode::Fullscreen);
-    sdlWindow_ = SDL_CreateWindowWithProperties(properties);
-    SDL_DestroyProperties(properties);
-
+SdlWindow::SdlWindow(const Window::Request& request)
+    : sdlWindow_{SDL_CreateWindowWithProperties(windowCreationProperties(request).id())} {
     if (sdlWindow_ == nullptr) {
         throw StartupError{sdlError("could not open the window")};
     }
-}
-
-SdlWindow::~SdlWindow() {
-    SDL_DestroyWindow(sdlWindow_);
+    if (request.placement.windowMode == WindowMode::Fullscreen) {
+        firstWindowedSize_ = request.windowedSize;
+    }
 }
 
 std::vector<Window::Event> SdlWindow::pollEvents() {
@@ -190,16 +220,16 @@ std::vector<Window::Event> SdlWindow::waitEvents() {
 
 Size SdlWindow::pixelSize() const {
     Size size;
-    SDL_GetWindowSizeInPixels(sdlWindow_, &size.width, &size.height);
+    SDL_GetWindowSizeInPixels(sdlWindow_.get(), &size.width, &size.height);
     return size;
 }
 
 void SdlWindow::setTitle(std::string_view title) {
-    SDL_SetWindowTitle(sdlWindow_, std::string{title}.c_str());
+    SDL_SetWindowTitle(sdlWindow_.get(), std::string{title}.c_str());
 }
 
 void SdlWindow::switchFullscreen() {
-    if ((SDL_GetWindowFlags(sdlWindow_) & SDL_WINDOW_FULLSCREEN) != 0) {
+    if ((SDL_GetWindowFlags(sdlWindow_.get()) & SDL_WINDOW_FULLSCREEN) != 0) {
         leaveFullscreen();
     } else {
         enterFullscreen();
@@ -208,43 +238,43 @@ void SdlWindow::switchFullscreen() {
 
 void SdlWindow::enterFullscreen() {
     WindowedPlacement placement;
-    SDL_GetWindowPosition(sdlWindow_, &placement.x, &placement.y);
-    SDL_GetWindowSize(sdlWindow_, &placement.size.width, &placement.size.height);
-    placement.isMaximized = (SDL_GetWindowFlags(sdlWindow_) & SDL_WINDOW_MAXIMIZED) != 0;
+    SDL_GetWindowPosition(sdlWindow_.get(), &placement.x, &placement.y);
+    SDL_GetWindowSize(sdlWindow_.get(), &placement.size.width, &placement.size.height);
+    placement.isMaximized = (SDL_GetWindowFlags(sdlWindow_.get()) & SDL_WINDOW_MAXIMIZED) != 0;
     windowedPlacement_ = placement;
 
     // Borderless, on the screen that holds the window's centre (see the constructor).
-    SDL_SetWindowFullscreen(sdlWindow_, true);
+    SDL_SetWindowFullscreen(sdlWindow_.get(), true);
     // Some systems switch a moment later; waiting keeps the window's state up to date for the next
     // switch.
-    SDL_SyncWindow(sdlWindow_);
+    SDL_SyncWindow(sdlWindow_.get());
 }
 
 void SdlWindow::leaveFullscreen() {
-    const SDL_DisplayID display = SDL_GetDisplayForWindow(sdlWindow_);
-    SDL_SetWindowFullscreen(sdlWindow_, false);
+    const SDL_DisplayID display = SDL_GetDisplayForWindow(sdlWindow_.get());
+    SDL_SetWindowFullscreen(sdlWindow_.get(), false);
     // Wait until the window has left fullscreen, so the requests below apply to the window.
-    SDL_SyncWindow(sdlWindow_);
+    SDL_SyncWindow(sdlWindow_.get());
 
     // The system may ignore a position (Wayland always does): nothing is reported or retried.
     if (windowedPlacement_) {
         if (windowedPlacement_->isMaximized) {
-            SDL_MaximizeWindow(sdlWindow_);
+            SDL_MaximizeWindow(sdlWindow_.get());
         } else {
-            SDL_SetWindowSize(sdlWindow_, windowedPlacement_->size.width,
+            SDL_SetWindowSize(sdlWindow_.get(), windowedPlacement_->size.width,
                               windowedPlacement_->size.height);
-            SDL_SetWindowPosition(sdlWindow_, windowedPlacement_->x, windowedPlacement_->y);
+            SDL_SetWindowPosition(sdlWindow_.get(), windowedPlacement_->x, windowedPlacement_->y);
         }
     } else if (firstWindowedSize_) {
         const auto centredPosition = static_cast<int>(SDL_WINDOWPOS_CENTERED_DISPLAY(display));
-        SDL_SetWindowSize(sdlWindow_, firstWindowedSize_->width, firstWindowedSize_->height);
-        SDL_SetWindowPosition(sdlWindow_, centredPosition, centredPosition);
+        SDL_SetWindowSize(sdlWindow_.get(), firstWindowedSize_->width, firstWindowedSize_->height);
+        SDL_SetWindowPosition(sdlWindow_.get(), centredPosition, centredPosition);
     }
-    SDL_SyncWindow(sdlWindow_);
+    SDL_SyncWindow(sdlWindow_.get());
 }
 
 std::optional<Screen> SdlWindow::screen() const {
-    const SDL_DisplayID display = SDL_GetDisplayForWindow(sdlWindow_);
+    const SDL_DisplayID display = SDL_GetDisplayForWindow(sdlWindow_.get());
     if (display == 0) {
         return std::nullopt; // the system cannot say which screen holds the window
     }
@@ -252,7 +282,7 @@ std::optional<Screen> SdlWindow::screen() const {
 }
 
 Window::NativeHandles SdlWindow::nativeHandles() const {
-    const SDL_PropertiesID properties = SDL_GetWindowProperties(sdlWindow_);
+    const SDL_PropertiesID properties = SDL_GetWindowProperties(sdlWindow_.get());
     std::optional<std::string> videoDriver = currentVideoDriver();
 #ifdef _WIN32
     return {.kind = Window::NativeHandles::Kind::Windows,
