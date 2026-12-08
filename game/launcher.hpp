@@ -29,9 +29,9 @@ class Launcher {
     int run(int argc, char** argv);
 
   private:
-    // Plays the game the start options ask for, on the screen in the settings file; returns the
+    // Plays the game with the options read, on the screen in the settings file; returns the
     // program's exit code.
-    int runGame(const CommandLine& commandLine);
+    int runGame(const CommandLine::PlayOptions& playOptions);
     // Saves the screen the game was on after a normal quit, or prints why it could not.
     void saveScreen(const engine::platform::Screen& screen) const;
     // Prints the line for an error nobody expected, with its text when it has one.

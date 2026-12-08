@@ -4,9 +4,13 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <iterator>
+#include <optional>
 #include <ranges>
-#include <utility>
+#include <span>
+#include <string>
+#include <string_view>
 #include <vector>
 
 namespace wolfen::game {
@@ -60,7 +64,6 @@ constexpr std::array<OptionRow, 5> options{{
      .helpLine = "Show the version and exit."},
 }};
 
-// Whether the option takes a value (the word after it).
 constexpr bool takesValue(const OptionRow& row) {
     return !row.valuePlaceholder.empty();
 }
@@ -71,6 +74,9 @@ static_assert(std::ranges::all_of(options,
                                       return takesValue(row) == !row.valueDescription.empty();
                                   }),
               "an option's value is described both for the usage and for its error, or not at all");
+
+// The usage's help lines start this many spaces after the longest option as shown.
+constexpr std::size_t spacesBeforeHelpLine = 2;
 
 // An option as the usage shows it: its name, then its value if it takes one.
 std::string shownOption(const OptionRow& row) {
@@ -104,17 +110,19 @@ constexpr const Row* firstRow(const std::array<Row, rowCount>& table, const Matc
     return nullptr;
 }
 
-// The help option's row: the hint line after an error names it. Worked out while compiling: without
-// a help row there is nothing to follow, and the build fails here.
-constexpr const OptionRow& helpRow =
-    *firstRow(options, [](const OptionRow& row) { return row.option == Option::Help; });
+// The option's row. Used only for the constants below, which are worked out while compiling: an
+// option with no row leaves nothing to follow, and the build fails there.
+constexpr const OptionRow& rowOf(Option option) {
+    return *firstRow(options, [option](const OptionRow& row) { return row.option == option; });
+}
 
-// The software option's row: with it, the graphics API option is ignored. Worked out while
-// compiling, like the help row.
-constexpr const OptionRow& softwareRow =
-    *firstRow(options, [](const OptionRow& row) { return row.option == Option::Software; });
+// The help option's row: it wins over everything, and the hint line after an error names it.
+constexpr const OptionRow& helpRow = rowOf(Option::Help);
+// The version option's row: it wins over everything but the help option.
+constexpr const OptionRow& versionRow = rowOf(Option::Version);
+// The software option's row: with it, the graphics API option is ignored.
+constexpr const OptionRow& softwareRow = rowOf(Option::Software);
 
-// Whether the list holds the item.
 template <typename List>
 bool contains(const List& list, const std::ranges::range_value_t<List>& item) {
     return std::ranges::find(list, item) != std::ranges::end(list);
@@ -122,140 +130,175 @@ bool contains(const List& list, const std::ranges::range_value_t<List>& item) {
 
 // The available graphics APIs, by name, in the fixed order: "vulkan, opengl", or "(none)".
 std::string availableGraphicsApiNames(std::span<const GraphicsApi> availableGraphicsApis) {
-    std::string list;
+    std::string names;
     for (const auto& namedGraphicsApi : knownGraphicsApis) {
         if (contains(availableGraphicsApis, namedGraphicsApi.graphicsApi)) {
-            list += list.empty() ? "" : ", ";
-            list += namedGraphicsApi.name;
+            names += names.empty() ? "" : ", ";
+            names += namedGraphicsApi.name;
         }
     }
-    return list.empty() ? "(none)" : list;
+    return names.empty() ? "(none)" : names;
+}
+
+// The graphics API with this name, or why it cannot be chosen: Wolfen does not know the name, or
+// this computer does not support it.
+std::expected<GraphicsApi, std::string>
+namedGraphicsApi(std::string_view name, std::span<const GraphicsApi> availableGraphicsApis) {
+    const NamedGraphicsApi* namedGraphicsApi =
+        firstRow(knownGraphicsApis,
+                 [name](const NamedGraphicsApi& candidate) { return candidate.name == name; });
+    const std::string available =
+        ". Available: " + availableGraphicsApiNames(availableGraphicsApis);
+    if (namedGraphicsApi == nullptr) {
+        return std::unexpected{"Unknown graphics API '" + std::string{name} + "'" + available};
+    }
+    if (!contains(availableGraphicsApis, namedGraphicsApi->graphicsApi)) {
+        return std::unexpected{"Graphics API '" + std::string{name} +
+                               "' is not available on this computer" + available};
+    }
+    return namedGraphicsApi->graphicsApi;
+}
+
+// An option as the player typed it.
+struct TypedOption {
+    std::string_view word;
+    // The option the word names, or null when Wolfen has no such option.
+    const OptionRow* row;
+    // The word after it, when the option takes a value and one follows.
+    std::optional<std::string_view> value;
+};
+
+// The words as options, left to right. An option that takes a value takes the word after it,
+// unless that word starts with '-': such a word is never a value, but an option of its own.
+std::vector<TypedOption> typedOptions(std::span<const std::string_view> words) {
+    std::vector<TypedOption> typed;
+    for (auto word = words.begin(); word != words.end(); ++word) {
+        const OptionRow* row = firstRow(
+            options, [word](const OptionRow& candidate) { return candidate.name == *word; });
+        const auto next = std::next(word);
+        const bool valueFollows =
+            row != nullptr && takesValue(*row) && next != words.end() && !next->starts_with('-');
+        typed.push_back({.word = *word,
+                         .row = row,
+                         .value = valueFollows ? std::optional{*next} : std::nullopt});
+        if (valueFollows) {
+            word = next; // the value is not an option of its own
+        }
+    }
+    return typed;
+}
+
+// Whether the typed option is this option (an unknown option is none).
+bool isOption(const TypedOption& typed, Option option) {
+    return typed.row != nullptr && typed.row->option == option;
+}
+
+// An option as typed that is right on its own: Wolfen has it, and it has its value if it takes one.
+struct CheckedOption {
+    Option option;
+    // The word after it, for an option that takes a value; nothing is read here for one that
+    // takes none.
+    std::string_view value;
+};
+
+// The typed option once checked, or why it is wrong: Wolfen has no such option, it was already
+// given (readOptions: the options read before it), or it misses its value.
+std::expected<CheckedOption, std::string> checkedOption(const TypedOption& typed,
+                                                        std::span<const Option> readOptions) {
+    const std::string quotedWord = "'" + std::string{typed.word} + "'";
+    if (typed.row == nullptr) {
+        return std::unexpected{"Unknown option " + quotedWord};
+    }
+    if (contains(readOptions, typed.row->option)) {
+        return std::unexpected{"Option " + quotedWord + " given twice"};
+    }
+    if (!takesValue(*typed.row)) {
+        return CheckedOption{.option = typed.row->option, .value = {}};
+    }
+    if (!typed.value) {
+        return std::unexpected{"Option " + quotedWord + " needs " +
+                               std::string{typed.row->valueDescription}};
+    }
+    return CheckedOption{.option = typed.row->option, .value = *typed.value};
+}
+
+// The play options with a checked option added, or why its value is wrong.
+std::expected<CommandLine::PlayOptions, std::string>
+withOption(CommandLine::PlayOptions playOptions, const CheckedOption& checked,
+           std::span<const GraphicsApi> availableGraphicsApis) {
+    switch (checked.option) {
+    case Option::GraphicsApi: {
+        const std::expected<GraphicsApi, std::string> graphicsApi =
+            namedGraphicsApi(checked.value, availableGraphicsApis);
+        if (!graphicsApi) {
+            return std::unexpected{graphicsApi.error()};
+        }
+        playOptions.graphicsApi = *graphicsApi;
+        break;
+    }
+    case Option::Fullscreen:
+        playOptions.windowMode = WindowMode::Fullscreen;
+        break;
+    case Option::Software:
+    case Option::Help:
+    case Option::Version:
+        break; // read from the words before the options are
+    }
+    return playOptions;
+}
+
+// The options to play with, or why the first wrong option, reading left to right, is wrong. Only
+// for words with no help and no version option. With the software option, the graphics API option
+// is ignored completely, with its value if one follows: nothing about it is checked.
+std::expected<CommandLine::PlayOptions, std::string>
+readPlayOptions(std::span<const std::string_view> words,
+                std::span<const GraphicsApi> availableGraphicsApis) {
+    CommandLine::PlayOptions playOptions{.graphicsApi = std::nullopt,
+                                         .windowMode = WindowMode::Windowed,
+                                         .isSoftwareAsked = contains(words, softwareRow.name)};
+    std::vector<Option> readOptions;
+    for (const TypedOption& typed : typedOptions(words)) {
+        if (playOptions.isSoftwareAsked && isOption(typed, Option::GraphicsApi)) {
+            continue;
+        }
+        const std::expected<CheckedOption, std::string> checked = checkedOption(typed, readOptions);
+        if (!checked) {
+            return std::unexpected{checked.error()};
+        }
+        const std::expected<CommandLine::PlayOptions, std::string> withThisOption =
+            withOption(playOptions, *checked, availableGraphicsApis);
+        if (!withThisOption) {
+            return std::unexpected{withThisOption.error()};
+        }
+        playOptions = *withThisOption;
+        readOptions.push_back(checked->option);
+    }
+    return playOptions;
 }
 
 } // namespace
 
-// The software option is read first, because it changes how the graphics API option is read
-// wherever that comes. It can never be another option's value, as it starts with '-'.
-CommandLine::CommandLine(std::span<const std::string_view> words,
-                         std::span<const GraphicsApi> availableGraphicsApis)
-    : isSoftwareAsked_{contains(words, softwareRow.name)} {
-    // Every word is read, and only the first error, reading left to right, is kept. The help
-    // option, then the version option, win over everything else wherever they are.
-    std::optional<Action> action;
-    std::vector<Option> seenOptions;
-    // Whether a value follows the word at `at`. A word starting with '-' is never a value: it is
-    // read as an option of its own.
-    const auto valueFollows = [words](std::size_t at) {
-        return at + 1 < words.size() && !words[at + 1].starts_with('-');
-    };
-    for (std::size_t i = 0; i < words.size(); ++i) {
-        const std::string_view word = words[i];
-        const OptionRow* row = firstRow(
-            options, [word](const OptionRow& candidate) { return candidate.name == word; });
-        if (row == nullptr) {
-            fail("Unknown option '" + std::string{word} + "'");
-            continue;
-        }
-        if (row->option == Option::GraphicsApi && isSoftwareAsked_) {
-            // Ignored completely, with its value if one follows: nothing about it is checked.
-            if (valueFollows(i)) {
-                ++i;
-            }
-            continue;
-        }
-        if (contains(seenOptions, row->option)) {
-            fail("Option '" + std::string{word} + "' given twice");
-            if (takesValue(*row) && valueFollows(i)) {
-                ++i; // its value is not an option of its own
-            }
-            continue;
-        }
-        seenOptions.push_back(row->option);
+CommandLine::CommandLine(std::span<const GraphicsApi> availableGraphicsApis)
+    : availableGraphicsApis_(availableGraphicsApis.begin(), availableGraphicsApis.end()) {}
 
-        std::string_view value;
-        if (takesValue(*row)) {
-            if (!valueFollows(i)) {
-                fail("Option '" + std::string{word} + "' needs " +
-                     std::string{row->valueDescription});
-                continue;
-            }
-            value = words[++i];
-        }
-
-        switch (row->option) {
-        case Option::GraphicsApi:
-            readGraphicsApi(value, availableGraphicsApis);
-            break;
-        case Option::Fullscreen:
-            windowMode_ = WindowMode::Fullscreen;
-            break;
-        case Option::Software:
-            break; // already read before the loop
-        case Option::Help:
-            action = Action::Help;
-            break;
-        case Option::Version:
-            action = action.value_or(Action::Version); // the help option still wins
-            break;
-        }
+std::expected<CommandLine::StartRequest, std::string>
+CommandLine::read(std::span<const std::string_view> words) const {
+    // Neither option can be another option's value, as both start with '-'.
+    if (contains(words, helpRow.name)) {
+        return ShowHelp{};
     }
-
-    if (action) {
-        action_ = *action;
-    } else if (!errorMessage_.empty()) {
-        action_ = Action::Error;
+    if (contains(words, versionRow.name)) {
+        return ShowVersion{};
     }
+    return readPlayOptions(words, availableGraphicsApis_);
 }
 
-void CommandLine::readGraphicsApi(std::string_view name,
-                                  std::span<const GraphicsApi> availableGraphicsApis) {
-    const NamedGraphicsApi* namedGraphicsApi =
-        firstRow(knownGraphicsApis,
-                 [name](const NamedGraphicsApi& candidate) { return candidate.name == name; });
-    if (namedGraphicsApi == nullptr ||
-        !contains(availableGraphicsApis, namedGraphicsApi->graphicsApi)) {
-        const std::string problem =
-            namedGraphicsApi == nullptr
-                ? "Unknown graphics API '" + std::string{name} + "'"
-                : "Graphics API '" + std::string{name} + "' is not available on this computer";
-        fail(problem + ". Available: " + availableGraphicsApiNames(availableGraphicsApis));
-        return;
-    }
-    graphicsApi_ = namedGraphicsApi->graphicsApi;
-}
-
-void CommandLine::fail(std::string message) {
-    if (errorMessage_.empty()) {
-        errorMessage_ = std::move(message);
-    }
-}
-
-CommandLine::Action CommandLine::action() const {
-    return action_;
-}
-
-std::optional<GraphicsApi> CommandLine::graphicsApi() const {
-    return graphicsApi_;
-}
-
-bool CommandLine::isSoftwareAsked() const {
-    return isSoftwareAsked_;
-}
-
-WindowMode CommandLine::windowMode() const {
-    return windowMode_;
-}
-
-const std::string& CommandLine::errorMessage() const {
-    return errorMessage_;
-}
-
-std::string CommandLine::usage(std::span<const GraphicsApi> availableGraphicsApis) {
-    // The help lines start two spaces after the longest option as shown.
-    std::size_t helpColumn = 0;
-    for (const OptionRow& row : options) {
-        helpColumn = std::max(helpColumn, shownOption(row).size() + 2);
-    }
+std::string CommandLine::usage() const {
+    const std::size_t helpColumn =
+        std::ranges::max(options | std::views::transform([](const OptionRow& row) {
+                             return shownOption(row).size();
+                         })) +
+        spacesBeforeHelpLine;
 
     std::string text = "Usage: wolfen [options]\n"
                        "\n"
@@ -265,7 +308,7 @@ std::string CommandLine::usage(std::span<const GraphicsApi> availableGraphicsApi
         text += "  " + shownOptionText + std::string(helpColumn - shownOptionText.size(), ' ') +
                 std::string{row.helpLine};
         if (row.option == Option::GraphicsApi) {
-            text += " " + availableGraphicsApiNames(availableGraphicsApis);
+            text += " " + availableGraphicsApiNames(availableGraphicsApis_);
         }
         text += '\n';
     }
