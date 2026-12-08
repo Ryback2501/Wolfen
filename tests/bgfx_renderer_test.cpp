@@ -60,3 +60,12 @@ TEST_CASE("bgfx reports at least one graphics API Wolfen can name", "[renderer]"
     // Every platform Wolfen builds for has at least Vulkan, OpenGL, Metal or Direct3D compiled in.
     REQUIRE_FALSE(BgfxRenderer::availableGraphicsApis().empty());
 }
+
+TEST_CASE(
+    "The renderer's title shows Wolfen's name for a graphics API Wolfen names, and bgfx's own "
+    "name for any other",
+    "[renderer][graphics-api]") {
+    REQUIRE(BgfxRenderer::displayNameOf(GraphicsApi::OpenGL, "OpenGL 2.1") == "OpenGL");
+    REQUIRE(BgfxRenderer::displayNameOf(GraphicsApi::Direct3D11, "Direct3D 11") == "Direct3D 11");
+    REQUIRE(BgfxRenderer::displayNameOf(GraphicsApi::Other, "Noop") == "Noop");
+}

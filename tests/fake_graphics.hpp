@@ -7,7 +7,7 @@
 #include "core/startup_error.hpp"
 #include "platform/screen.hpp"
 #include "platform/window.hpp"
-#include "render/graphics_api_name.hpp"
+#include "render/graphics_api.hpp"
 #include "render/renderer.hpp"
 
 #include <algorithm>
@@ -223,12 +223,10 @@ class FakeGraphicsSystem final : public engine::app::GraphicsSystem {
                               : std::optional<std::string>{reason->second}}};
         }
         return std::make_unique<FakeRenderer>(
-            record,
-            FakeRenderer::Behaviour{
-                .displayName =
-                    std::string{engine::render::GraphicsApiName::displayName(graphicsApi, "")},
-                .drawsWithCpu = true,
-                .duringFrame = duringFrame});
+            record, FakeRenderer::Behaviour{
+                        .displayName = std::string{engine::render::displayName(graphicsApi)},
+                        .drawsWithCpu = true,
+                        .duringFrame = duringFrame});
     }
 };
 

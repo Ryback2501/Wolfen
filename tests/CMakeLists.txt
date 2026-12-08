@@ -1,4 +1,4 @@
-add_executable(wolfen_tests version_test.cpp game_test.cpp bgfx_renderer_test.cpp
+add_executable(wolfen_tests version_test.cpp game_test.cpp bgfx_renderer_test.cpp graphics_api_test.cpp
                             launcher_test.cpp settings_file_test.cpp settings_save_error_test.cpp
                             screen_list_test.cpp language_standard_test.cpp)
 target_link_libraries(wolfen_tests PRIVATE game Catch2::Catch2WithMain)
