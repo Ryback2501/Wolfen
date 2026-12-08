@@ -32,23 +32,23 @@ template <typename... Lambdas> struct Overloaded : Lambdas... {
 template <typename... Lambdas> Overloaded(Lambdas...) -> Overloaded<Lambdas...>;
 
 // Says that the chosen graphics API could not start, and why when the engine knows it.
-void printChosenGraphicsApiFailed(std::ostream& err, GraphicsApi graphicsApi,
+void printChosenGraphicsApiFailed(std::ostream& errorOutput, GraphicsApi graphicsApi,
                                   const Game::ChosenGraphicsApiFailed& failure) {
-    err << "Graphics API '" << CommandLine::graphicsApiName(graphicsApi)
-        << "' could not be started on this computer";
+    errorOutput << "Graphics API '" << CommandLine::graphicsApiName(graphicsApi)
+                << "' could not be started on this computer";
     if (failure.reason) {
-        err << ": " << *failure.reason;
+        errorOutput << ": " << *failure.reason;
     }
-    err << ".\n";
+    errorOutput << ".\n";
 }
 
 // Says that no graphics API can draw with the CPU, then why each one tried failed, in the order
 // tried.
-void printNoCpuGraphicsApi(std::ostream& err, const Game::NoCpuGraphicsApi& failure) {
-    err << "No graphics API can draw with the CPU on this computer.\n";
+void printNoCpuGraphicsApi(std::ostream& errorOutput, const Game::NoCpuGraphicsApi& failure) {
+    errorOutput << "No graphics API can draw with the CPU on this computer.\n";
     for (const Game::CpuStartFailure& cpuStartFailure : failure.failures) {
-        err << "  " << CommandLine::graphicsApiName(cpuStartFailure.graphicsApi) << ": "
-            << cpuStartFailure.reason.value_or("it could not start") << ".\n";
+        errorOutput << "  " << CommandLine::graphicsApiName(cpuStartFailure.graphicsApi) << ": "
+                    << cpuStartFailure.reason.value_or("it could not start") << ".\n";
     }
 }
 

@@ -38,12 +38,12 @@ constexpr std::array cpuGraphicsApis{GraphicsApi::Vulkan, GraphicsApi::Direct3D1
 
 // Says that the game could not start with the best graphics API for this computer, and why when
 // the engine knows it.
-void printNoGraphicsApiStarted(std::ostream& err, const Renderer::StartFailure& failure) {
-    err << "Wolfen could not start: ";
+void printNoGraphicsApiStarted(std::ostream& errorOutput, const Renderer::StartFailure& failure) {
+    errorOutput << "Wolfen could not start: ";
     if (failure.reason) {
-        err << *failure.reason << ".\n";
+        errorOutput << *failure.reason << ".\n";
     } else {
-        err << "no graphics API could start\n";
+        errorOutput << "no graphics API could start\n";
     }
 }
 
