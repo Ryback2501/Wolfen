@@ -102,11 +102,6 @@ constexpr const OptionRow& versionRow = rowOf(Option::Version);
 // The software option's row: with it, the graphics API option is ignored.
 constexpr const OptionRow& softwareRow = rowOf(Option::Software);
 
-template <typename List>
-bool contains(const List& list, const std::ranges::range_value_t<List>& item) {
-    return std::ranges::find(list, item) != std::ranges::end(list);
-}
-
 // The available graphics APIs by short name, in GraphicsApi's order: "vulkan, opengl", or
 // "(none)".
 std::string availableGraphicsApiNames(std::span<const GraphicsApi> availableGraphicsApis) {
@@ -130,7 +125,7 @@ namedGraphicsApi(std::string_view name, std::span<const GraphicsApi> availableGr
     if (!graphicsApi) {
         return std::unexpected{"Unknown graphics API '" + std::string{name} + "'" + available};
     }
-    if (!contains(availableGraphicsApis, *graphicsApi)) {
+    if (!std::ranges::contains(availableGraphicsApis, *graphicsApi)) {
         return std::unexpected{"Graphics API '" + std::string{name} +
                                "' is not available on this computer" + available};
     }
@@ -187,7 +182,7 @@ std::expected<CheckedOption, std::string> checkedOption(const TypedOption& typed
     if (typed.row == nullptr) {
         return std::unexpected{"Unknown option " + quotedWord};
     }
-    if (contains(readOptions, typed.row->option)) {
+    if (std::ranges::contains(readOptions, typed.row->option)) {
         return std::unexpected{"Option " + quotedWord + " given twice"};
     }
     if (!takesValue(*typed.row)) {
@@ -233,7 +228,8 @@ readPlayOptions(std::span<const std::string_view> words,
                 std::span<const GraphicsApi> availableGraphicsApis) {
     CommandLine::PlayOptions playOptions{.graphicsApi = std::nullopt,
                                          .windowMode = WindowMode::Windowed,
-                                         .isSoftwareAsked = contains(words, softwareRow.name)};
+                                         .isSoftwareAsked =
+                                             std::ranges::contains(words, softwareRow.name)};
     std::vector<Option> readOptions;
     for (const TypedOption& typed : typedOptions(words)) {
         if (playOptions.isSoftwareAsked && isOption(typed, Option::GraphicsApi)) {
@@ -262,10 +258,10 @@ CommandLine::CommandLine(std::span<const GraphicsApi> availableGraphicsApis)
 std::expected<CommandLine::StartRequest, std::string>
 CommandLine::read(std::span<const std::string_view> words) const {
     // Neither option can be another option's value, as both start with '-'.
-    if (contains(words, helpRow.name)) {
+    if (std::ranges::contains(words, helpRow.name)) {
         return ShowHelp{};
     }
-    if (contains(words, versionRow.name)) {
+    if (std::ranges::contains(words, versionRow.name)) {
         return ShowVersion{};
     }
     return readPlayOptions(words, availableGraphicsApis_);

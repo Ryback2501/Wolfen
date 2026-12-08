@@ -51,8 +51,8 @@ TEST_CASE("Outside Windows, Direct3D is never reported as available", "[renderer
 #ifdef _WIN32
     SUCCEED("Direct3D belongs on Windows");
 #else
-    REQUIRE(std::ranges::find(graphicsApis, GraphicsApi::Direct3D11) == graphicsApis.end());
-    REQUIRE(std::ranges::find(graphicsApis, GraphicsApi::Direct3D12) == graphicsApis.end());
+    REQUIRE_FALSE(std::ranges::contains(graphicsApis, GraphicsApi::Direct3D11));
+    REQUIRE_FALSE(std::ranges::contains(graphicsApis, GraphicsApi::Direct3D12));
 #endif
 }
 

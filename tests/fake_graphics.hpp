@@ -215,7 +215,7 @@ class FakeGraphicsSystem final : public engine::app::GraphicsSystem {
                      engine::render::GraphicsApi graphicsApi) override {
         record.steps.emplace_back("start CPU renderer");
         record.triedCpuGraphicsApis.push_back(graphicsApi);
-        if (std::ranges::find(cpuGraphicsApis, graphicsApi) == cpuGraphicsApis.end()) {
+        if (!std::ranges::contains(cpuGraphicsApis, graphicsApi)) {
             const auto reason = cpuFailureReasons.find(graphicsApi);
             return std::unexpected{engine::render::Renderer::StartFailure{
                 .reason = reason == cpuFailureReasons.end()

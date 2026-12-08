@@ -151,7 +151,7 @@ std::vector<GraphicsApi> BgfxRenderer::availableGraphicsApis() {
         }
 #endif
         if (graphicsApi != GraphicsApi::Other &&
-            std::ranges::find(graphicsApis, graphicsApi) == graphicsApis.end()) {
+            !std::ranges::contains(graphicsApis, graphicsApi)) {
             graphicsApis.push_back(graphicsApi);
         }
     }
