@@ -6,6 +6,7 @@ add_library(engine STATIC
     core/version.cpp
     platform/game_folder.cpp
     platform/screen_list.cpp
+    platform/sdl_library.cpp
     platform/sdl_window.cpp
     render/bgfx_renderer.cpp
     render/graphics_api.cpp

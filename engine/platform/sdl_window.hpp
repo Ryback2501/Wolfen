@@ -10,8 +10,7 @@ struct SDL_Window;
 
 namespace wolfen::engine::platform {
 
-// A window opened with SDL3. Starts SDL's video system when created and stops it when destroyed,
-// so only one SdlWindow may exist at a time.
+// A window opened with SDL3. It keeps SDL's video system running for as long as it is open.
 class SdlWindow final : public Window {
   public:
     // Throws StartupError when SDL cannot start or the window cannot be opened.
@@ -31,6 +30,19 @@ class SdlWindow final : public Window {
     [[nodiscard]] Window::NativeHandles nativeHandles() const override;
 
   private:
+    // SDL's video system, started when this object is built and stopped when it is destroyed. SDL
+    // counts the starts and stops, so it keeps running while any window still uses it.
+    class VideoSystem {
+      public:
+        // Throws StartupError when the video system cannot start.
+        VideoSystem();
+        VideoSystem(const VideoSystem&) = delete;
+        VideoSystem& operator=(const VideoSystem&) = delete;
+        VideoSystem(VideoSystem&&) = delete;
+        VideoSystem& operator=(VideoSystem&&) = delete;
+        ~VideoSystem();
+    };
+
     // Where a window was, and how big, before it went fullscreen.
     struct WindowedPlacement {
         int x{};
@@ -44,6 +56,9 @@ class SdlWindow final : public Window {
     // Back to a window, where and how big it was before (where the system allows).
     void leaveFullscreen();
 
+    // The first member, so the video system starts before the window opens and stops after it
+    // closes.
+    VideoSystem videoSystem_;
     SDL_Window* sdlWindow_{};
     // For a window that opened in fullscreen: its size when it first leaves it.
     std::optional<Size> firstWindowedSize_;

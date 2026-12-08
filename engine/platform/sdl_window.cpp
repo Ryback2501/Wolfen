@@ -117,17 +117,25 @@ SDL_DisplayID displayFor(const std::optional<Screen>& savedScreen) {
 
 } // namespace
 
+SdlWindow::VideoSystem::VideoSystem() {
+#ifdef __linux__
+    // Wayland first, X11 as the fallback. On a Wayland desktop the X11 route (through XWayland)
+    // crashes bgfx's OpenGL renderer: EGL has to guess the display type and guesses Wayland. SDL
+    // reads this when the video system starts, so it is set right before.
+    SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "wayland,x11");
+#endif
+    if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) {
+        throw StartupError{sdlError("could not start the video system")};
+    }
+}
+
+SdlWindow::VideoSystem::~VideoSystem() {
+    SDL_QuitSubSystem(SDL_INIT_VIDEO);
+}
+
 SdlWindow::SdlWindow(const Window::Request& request) {
     if (request.placement.windowMode == WindowMode::Fullscreen) {
         firstWindowedSize_ = request.windowedSize;
-    }
-#ifdef __linux__
-    // Wayland first, X11 as the fallback. On a Wayland desktop the X11 route (through XWayland)
-    // crashes bgfx's OpenGL renderer: EGL has to guess the display type and guesses Wayland.
-    SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "wayland,x11");
-#endif
-    if (!SDL_Init(SDL_INIT_VIDEO)) {
-        throw StartupError{sdlError("could not start the video system")};
     }
 
     const SDL_PropertiesID properties = SDL_CreateProperties();
@@ -152,15 +160,12 @@ SdlWindow::SdlWindow(const Window::Request& request) {
     SDL_DestroyProperties(properties);
 
     if (sdlWindow_ == nullptr) {
-        const std::string message = sdlError("could not open the window");
-        SDL_Quit();
-        throw StartupError{message};
+        throw StartupError{sdlError("could not open the window")};
     }
 }
 
 SdlWindow::~SdlWindow() {
     SDL_DestroyWindow(sdlWindow_);
-    SDL_Quit();
 }
 
 std::vector<Window::Event> SdlWindow::pollEvents() {
