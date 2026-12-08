@@ -47,8 +47,6 @@ class CommandLine {
 
     // The one line shown after an option error, pointing to --help.
     [[nodiscard]] static std::string hint();
-    // The name of a graphics API as written in --graphics-api, for example "vulkan".
-    [[nodiscard]] static std::string_view graphicsApiName(engine::render::GraphicsApi graphicsApi);
 
   private:
     std::vector<engine::render::GraphicsApi> availableGraphicsApis_;

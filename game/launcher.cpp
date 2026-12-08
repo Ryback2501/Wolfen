@@ -3,6 +3,7 @@
 #include "command_line.hpp"
 #include "game.hpp"
 #include "platform/window.hpp"
+#include "render/graphics_api.hpp"
 
 #include <cstddef>
 #include <exception>
@@ -22,6 +23,7 @@ using engine::app::GraphicsSystem;
 using engine::platform::Screen;
 using engine::platform::Window;
 using engine::render::GraphicsApi;
+using engine::render::shortName;
 
 namespace {
 
@@ -35,7 +37,7 @@ template <typename... Lambdas> Overloaded(Lambdas...) -> Overloaded<Lambdas...>;
 // Says that the chosen graphics API could not start, and why when the engine knows it.
 void printChosenGraphicsApiFailed(std::ostream& errorOutput, GraphicsApi graphicsApi,
                                   const Game::ChosenGraphicsApiFailed& failure) {
-    errorOutput << "Graphics API '" << CommandLine::graphicsApiName(graphicsApi)
+    errorOutput << "Graphics API '" << shortName(graphicsApi)
                 << "' could not be started on this computer";
     if (failure.reason) {
         errorOutput << ": " << *failure.reason;
@@ -48,7 +50,7 @@ void printChosenGraphicsApiFailed(std::ostream& errorOutput, GraphicsApi graphic
 void printNoCpuGraphicsApi(std::ostream& errorOutput, const Game::NoCpuGraphicsApi& failure) {
     errorOutput << "No graphics API can draw with the CPU on this computer.\n";
     for (const Game::CpuStartFailure& cpuStartFailure : failure.failures) {
-        errorOutput << "  " << CommandLine::graphicsApiName(cpuStartFailure.graphicsApi) << ": "
+        errorOutput << "  " << shortName(cpuStartFailure.graphicsApi) << ": "
                     << cpuStartFailure.reason.value_or("it could not start") << ".\n";
     }
 }
@@ -98,6 +100,7 @@ int Launcher::runGame(const CommandLine::PlayOptions& playOptions) {
     const Overloaded exitCodeAfter{
         [](const Game::Ended& /*ended*/) { return 0; },
         [this, &graphicsApi](const Game::ChosenGraphicsApiFailed& failure) {
+            // The game reports this only for a chosen graphics API, so Other is never named here.
             printChosenGraphicsApiFailed(console_.errorOutput.get(),
                                          graphicsApi.value_or(GraphicsApi::Other), failure);
             return 1;

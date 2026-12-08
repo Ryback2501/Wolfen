@@ -27,7 +27,7 @@ class Renderer {
     Renderer& operator=(Renderer&&) = delete;
     virtual ~Renderer() = default;
 
-    // For example "Vulkan" (see GraphicsApiName).
+    // The graphics API it draws with, as shown to people, for example "Vulkan".
     [[nodiscard]] virtual std::string_view displayName() const = 0;
     // Whether it draws on a CPU device (a software rasterizer) instead of a graphics card, as far
     // as the rendering library can tell.

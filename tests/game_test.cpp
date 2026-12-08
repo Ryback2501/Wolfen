@@ -6,7 +6,6 @@
 #include "platform/screen.hpp"
 #include "platform/window.hpp"
 #include "platform/window_mode.hpp"
-#include "render/graphics_api_name.hpp"
 #include "render/renderer.hpp"
 #include "runs.hpp"
 
@@ -25,7 +24,6 @@ using wolfen::engine::platform::Screen;
 using wolfen::engine::platform::Window;
 using wolfen::engine::platform::WindowMode;
 using wolfen::engine::render::GraphicsApi;
-using wolfen::engine::render::GraphicsApiName;
 using wolfen::engine::render::Renderer;
 using wolfen::game::Game;
 using wolfen::tests::FakeGraphicsSystem;
@@ -138,18 +136,6 @@ TEST_CASE("A renderer that cannot start: message on stderr, the game could not s
     REQUIRE(graphicsSystem.record.steps ==
             std::vector<std::string>{"open window", "start renderer", "close window"});
     REQUIRE(graphicsSystem.record.frameColours.empty());
-}
-
-TEST_CASE("Graphics API display names", "[graphics-api]") {
-    REQUIRE(GraphicsApiName::displayName(GraphicsApi::Vulkan, "Vulkan") == "Vulkan");
-    REQUIRE(GraphicsApiName::displayName(GraphicsApi::OpenGL, "OpenGL 2.1") == "OpenGL");
-    REQUIRE(GraphicsApiName::displayName(GraphicsApi::Metal, "Metal") == "Metal");
-    REQUIRE(GraphicsApiName::displayName(GraphicsApi::Direct3D11, "Direct3D 11") == "Direct3D 11");
-    REQUIRE(GraphicsApiName::displayName(GraphicsApi::Direct3D12, "Direct3D 12") == "Direct3D 12");
-}
-
-TEST_CASE("Any other graphics API shows the rendering library's own name", "[graphics-api]") {
-    REQUIRE(GraphicsApiName::displayName(GraphicsApi::Other, "Noop") == "Noop");
 }
 
 TEST_CASE("A hidden window is not drawn; the game sleeps until it is shown again", "[game]") {

@@ -17,6 +17,8 @@ namespace wolfen::game {
 
 using engine::platform::WindowMode;
 using engine::render::GraphicsApi;
+using engine::render::graphicsApiNamed;
+using engine::render::shortName;
 
 namespace {
 
@@ -84,20 +86,6 @@ std::string shownOption(const OptionRow& row) {
                            : std::string{row.name};
 }
 
-// A graphics API and its name in the --graphics-api option.
-struct NamedGraphicsApi {
-    std::string_view name;
-    GraphicsApi graphicsApi;
-};
-
-// Every graphics API name Wolfen knows, in the fixed order used wherever a list is printed.
-constexpr std::array<NamedGraphicsApi, 5> knownGraphicsApis{
-    {{.name = "vulkan", .graphicsApi = GraphicsApi::Vulkan},
-     {.name = "opengl", .graphicsApi = GraphicsApi::OpenGL},
-     {.name = "metal", .graphicsApi = GraphicsApi::Metal},
-     {.name = "d3d11", .graphicsApi = GraphicsApi::Direct3D11},
-     {.name = "d3d12", .graphicsApi = GraphicsApi::Direct3D12}}};
-
 // The first row of the table that `matches` accepts, or null. A plain loop returning a pointer, so
 // the code does not depend on whether the library's array iterators are pointers.
 template <typename Row, std::size_t rowCount, typename Matches>
@@ -128,14 +116,15 @@ bool contains(const List& list, const std::ranges::range_value_t<List>& item) {
     return std::ranges::find(list, item) != std::ranges::end(list);
 }
 
-// The available graphics APIs, by name, in the fixed order: "vulkan, opengl", or "(none)".
+// The available graphics APIs by short name, in GraphicsApi's order: "vulkan, opengl", or
+// "(none)".
 std::string availableGraphicsApiNames(std::span<const GraphicsApi> availableGraphicsApis) {
+    std::vector<GraphicsApi> inOrder(availableGraphicsApis.begin(), availableGraphicsApis.end());
+    std::ranges::sort(inOrder);
     std::string names;
-    for (const auto& namedGraphicsApi : knownGraphicsApis) {
-        if (contains(availableGraphicsApis, namedGraphicsApi.graphicsApi)) {
-            names += names.empty() ? "" : ", ";
-            names += namedGraphicsApi.name;
-        }
+    for (const GraphicsApi graphicsApi : inOrder) {
+        names += names.empty() ? "" : ", ";
+        names += shortName(graphicsApi);
     }
     return names.empty() ? "(none)" : names;
 }
@@ -144,19 +133,17 @@ std::string availableGraphicsApiNames(std::span<const GraphicsApi> availableGrap
 // this computer does not support it.
 std::expected<GraphicsApi, std::string>
 namedGraphicsApi(std::string_view name, std::span<const GraphicsApi> availableGraphicsApis) {
-    const NamedGraphicsApi* namedGraphicsApi =
-        firstRow(knownGraphicsApis,
-                 [name](const NamedGraphicsApi& candidate) { return candidate.name == name; });
+    const std::optional<GraphicsApi> graphicsApi = graphicsApiNamed(name);
     const std::string available =
         ". Available: " + availableGraphicsApiNames(availableGraphicsApis);
-    if (namedGraphicsApi == nullptr) {
+    if (!graphicsApi) {
         return std::unexpected{"Unknown graphics API '" + std::string{name} + "'" + available};
     }
-    if (!contains(availableGraphicsApis, namedGraphicsApi->graphicsApi)) {
+    if (!contains(availableGraphicsApis, *graphicsApi)) {
         return std::unexpected{"Graphics API '" + std::string{name} +
                                "' is not available on this computer" + available};
     }
-    return namedGraphicsApi->graphicsApi;
+    return *graphicsApi;
 }
 
 // An option as the player typed it.
@@ -317,14 +304,6 @@ std::string CommandLine::usage() const {
 
 std::string CommandLine::hint() {
     return "Run 'wolfen " + std::string{helpRow.name} + "' to see the available options.";
-}
-
-std::string_view CommandLine::graphicsApiName(GraphicsApi graphicsApi) {
-    const NamedGraphicsApi* namedGraphicsApi =
-        firstRow(knownGraphicsApis, [graphicsApi](const NamedGraphicsApi& candidate) {
-            return candidate.graphicsApi == graphicsApi;
-        });
-    return namedGraphicsApi == nullptr ? std::string_view{} : namedGraphicsApi->name;
 }
 
 } // namespace wolfen::game

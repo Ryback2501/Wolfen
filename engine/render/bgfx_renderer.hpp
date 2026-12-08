@@ -10,6 +10,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace wolfen::engine::render {
@@ -36,12 +37,19 @@ class BgfxRenderer final : public Renderer {
     static std::vector<GraphicsApi> availableGraphicsApis();
 
     // Starts on the given graphics API and no other one; without one, lets bgfx pick the best one
-    // for this computer, falling back to another if it fails. On Device::Cpu, a start on
-    // anything but a CPU device counts as failed. Returns the renderer, or why it could not start:
-    // the window has no handle, or it started on a graphics card; no reason when bgfx said no.
+    // for this computer, falling back to another if it fails. The given one must be one Wolfen
+    // names: Other is a programming error, and throws std::invalid_argument. On Device::Cpu, a
+    // start on anything but a CPU device counts as failed. Returns the renderer, or why it could
+    // not start: the window has no handle, or it started on a graphics card; no reason when bgfx
+    // said no.
     [[nodiscard]] static std::expected<std::unique_ptr<BgfxRenderer>, StartFailure>
     start(const platform::Window& window, std::optional<GraphicsApi> graphicsApi = std::nullopt,
           Device device = Device::Best);
+
+    // The name a renderer shows for the graphics API bgfx runs: Wolfen's display name, or
+    // bgfxName, bgfx's own name, for a graphics API Wolfen does not name.
+    [[nodiscard]] static std::string_view displayNameOf(GraphicsApi graphicsApi,
+                                                        std::string_view bgfxName);
 
     // Only start() can call it (see Key), once bgfx is running. From then on the renderer owns
     // bgfx: its destructor shuts bgfx down.
