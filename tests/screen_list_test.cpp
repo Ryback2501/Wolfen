@@ -1,12 +1,15 @@
 #include "core/point.hpp"
+#include "platform/screen.hpp"
 #include "platform/screen_list.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstddef>
 #include <optional>
+#include <utility>
 
 using wolfen::engine::Point;
+using wolfen::engine::platform::Screen;
 using wolfen::engine::platform::ScreenList;
 
 namespace {
@@ -55,4 +58,9 @@ TEST_CASE("A screen whose position the system cannot give never matches a positi
             std::optional<std::size_t>{1});
     REQUIRE(oneUnknown.indexOf({.name = "DELL U2720Q", .position = std::nullopt}) ==
             std::optional<std::size_t>{0});
+}
+
+TEST_CASE("Looking a saved screen up in the list never throws", "[screens]") {
+    STATIC_REQUIRE(
+        noexcept(std::declval<const ScreenList&>().indexOf(std::declval<const Screen&>())));
 }

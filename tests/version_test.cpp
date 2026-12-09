@@ -8,6 +8,7 @@
 #include <fstream>
 #include <regex>
 #include <string>
+#include <utility>
 #include <variant>
 
 namespace {
@@ -36,6 +37,10 @@ TEST_CASE("The version is the one written in the VERSION file", "[version]") {
 TEST_CASE("The version looks like vX.Y.Z", "[version]") {
     const std::string text{Version::current().text()};
     REQUIRE(std::regex_match(text, std::regex{R"(v\d+\.\d+\.\d+)"}));
+}
+
+TEST_CASE("Reading the version's text never throws", "[version]") {
+    STATIC_REQUIRE(noexcept(std::declval<const Version&>().text()));
 }
 
 TEST_CASE("Running the game prints 'Wolfen <version>' on exactly one line", "[game]") {
