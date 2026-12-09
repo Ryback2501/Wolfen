@@ -1,6 +1,7 @@
 #include "settings_file.hpp"
 
 #include "core/point.hpp"
+#include "platform/screen.hpp"
 #include "settings_save_error.hpp"
 
 #include <cerrno>

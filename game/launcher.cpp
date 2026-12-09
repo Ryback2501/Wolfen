@@ -1,9 +1,13 @@
 #include "launcher.hpp"
 
+#include "app/graphics_system.hpp"
 #include "command_line.hpp"
+#include "console.hpp"
 #include "game.hpp"
+#include "platform/screen.hpp"
 #include "platform/window.hpp"
 #include "render/graphics_api.hpp"
+#include "settings_file.hpp"
 
 #include <cstddef>
 #include <exception>

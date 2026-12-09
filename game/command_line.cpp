@@ -1,6 +1,8 @@
 #include "command_line.hpp"
 
 #include "core/first_match.hpp"
+#include "platform/window_mode.hpp"
+#include "render/graphics_api.hpp"
 
 #include <algorithm>
 #include <array>
