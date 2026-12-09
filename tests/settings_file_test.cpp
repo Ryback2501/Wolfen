@@ -12,6 +12,7 @@
 #include <filesystem>
 #include <optional>
 #include <string>
+#include <string_view>
 
 using wolfen::engine::Point;
 using wolfen::engine::platform::Screen;
@@ -43,13 +44,13 @@ TEST_CASE("An empty or broken file, or a screen line with no name: no saved scre
 
 TEST_CASE("The saved screen is read without spaces or a CR at the ends, among other lines",
           "[settings]") {
+    const auto [text, name] = GENERATE(
+        table<std::string_view, std::string_view>({{"screen=  DP 2  \r\nfoo=bar\r\n", "DP 2"},
+                                                   {"foo=bar\r\nscreen= HDMI-1 \r\n", "HDMI-1"}}));
+    CAPTURE(text, name);
     const TempFolder folder;
-    folder.write("settings.ini", "screen=  DP 2  \r\nfoo=bar\r\n");
-    REQUIRE(settingsIn(folder).screen().value_or(Screen{}).name == "DP 2");
-
-    const TempFolder otherLineFirst;
-    otherLineFirst.write("settings.ini", "foo=bar\r\nscreen= HDMI-1 \r\n");
-    REQUIRE(settingsIn(otherLineFirst).screen().value_or(Screen{}).name == "HDMI-1");
+    folder.write("settings.ini", text);
+    REQUIRE(settingsIn(folder).screen().value_or(Screen{}).name == name);
 }
 
 TEST_CASE("Only the first line that starts with screen= counts, and the name is everything after "
@@ -63,18 +64,22 @@ TEST_CASE("Only the first line that starts with screen= counts, and the name is 
 TEST_CASE("Saving writes two lines, screen=<name> and screen_position=<x>,<y>, in place of what "
           "was there",
           "[settings]") {
+    // The file before saving (nullopt: none), the screen saved, and the file after.
+    const auto [textBefore, savedScreen, textAfter] =
+        GENERATE(table<std::optional<std::string_view>, Screen, std::string_view>(
+            {{"foo=bar\nscreen=a much longer old name\n",
+              Screen{.name = "HDMI-2", .position = Point{.x = 1920, .y = 0}},
+              "screen=HDMI-2\nscreen_position=1920,0\n"},
+             {std::nullopt, Screen{.name = "DP-1", .position = Point{.x = -1920, .y = -200}},
+              "screen=DP-1\nscreen_position=-1920,-200\n"}}));
+    CAPTURE(textBefore, textAfter);
     const TempFolder folder;
-    folder.write("settings.ini", "foo=bar\nscreen=a much longer old name\n");
-    const Screen savedScreen{.name = "HDMI-2", .position = Point{.x = 1920, .y = 0}};
+    if (textBefore) {
+        folder.write("settings.ini", *textBefore);
+    }
     REQUIRE(settingsIn(folder).save(savedScreen));
-    REQUIRE(folder.text("settings.ini") == "screen=HDMI-2\nscreen_position=1920,0\n");
+    REQUIRE(folder.text("settings.ini") == textAfter);
     REQUIRE(settingsIn(folder).screen() == savedScreen);
-
-    const TempFolder leftAndAbove;
-    const Screen screenLeftAndAbove{.name = "DP-1", .position = Point{.x = -1920, .y = -200}};
-    REQUIRE(settingsIn(leftAndAbove).save(screenLeftAndAbove));
-    REQUIRE(leftAndAbove.text("settings.ini") == "screen=DP-1\nscreen_position=-1920,-200\n");
-    REQUIRE(settingsIn(leftAndAbove).screen() == screenLeftAndAbove);
 }
 
 TEST_CASE("A screen whose position is unknown is saved with an empty screen_position= and read "
