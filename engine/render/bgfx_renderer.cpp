@@ -15,6 +15,7 @@
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <utility>
 
 namespace wolfen::engine::render {
 
@@ -82,7 +83,6 @@ void fitMainViewToWindow() {
     bgfx::setViewRect(mainView, 0, 0, bgfx::BackbufferRatio::Equal);
 }
 
-// Sets the swap chain's width and height to a size in pixels.
 void setSwapChainSize(bgfx::SwapChain& swapChain, Size pixelSize) {
     swapChain.width = static_cast<std::uint32_t>(pixelSize.width);
     swapChain.height = static_cast<std::uint32_t>(pixelSize.height);
@@ -91,6 +91,12 @@ void setSwapChainSize(bgfx::SwapChain& swapChain, Size pixelSize) {
 // Windows' software rasterizer (WARP) as Direct3D lists it: the "Microsoft Basic Render Driver",
 // with Microsoft's vendor id.
 constexpr std::uint16_t warpDeviceId = 0x008C;
+
+// Whether the device bgfx runs on has a CPU device's ids: bgfx's software id, or WARP's.
+bool hasCpuDeviceIds(const bgfx::Caps& caps) {
+    return caps.vendorId == BGFX_PCI_ID_SOFTWARE_RASTERIZER ||
+           (caps.vendorId == BGFX_PCI_ID_MICROSOFT && caps.deviceId == warpDeviceId);
+}
 
 // Whether bgfx draws on a CPU device.
 // - Direct3D: on the WARP adapter, or on an adapter with no vendor id, which bgfx reports with its
@@ -101,8 +107,7 @@ constexpr std::uint16_t warpDeviceId = 0x008C;
 // WARP that bgfx falls back to by itself (Direct3D 11 retrying on a graphics card's adapter) is
 // not recognised.
 bool deviceDrawsWithCpu(const bgfx::Caps& caps) {
-    if (caps.vendorId == BGFX_PCI_ID_SOFTWARE_RASTERIZER ||
-        (caps.vendorId == BGFX_PCI_ID_MICROSOFT && caps.deviceId == warpDeviceId)) {
+    if (hasCpuDeviceIds(caps)) {
         return true;
     }
     const std::span<const bgfx::Caps::GPU> devices{caps.gpu};
@@ -141,8 +146,9 @@ std::vector<GraphicsApi> BgfxRenderer::availableGraphicsApis() {
     const std::uint8_t supportedBgfxTypeCount = bgfx::getSupportedRenderers(
         static_cast<std::uint8_t>(supportedBgfxTypes.size()), supportedBgfxTypes.data());
     std::vector<GraphicsApi> graphicsApis;
-    for (std::size_t i = 0; i < supportedBgfxTypeCount; ++i) {
-        const GraphicsApi graphicsApi = graphicsApiOf(supportedBgfxTypes.at(i));
+    for (const bgfx::RendererType::Enum bgfxType :
+         std::span{supportedBgfxTypes}.first(supportedBgfxTypeCount)) {
+        const GraphicsApi graphicsApi = graphicsApiOf(bgfxType);
 #ifndef _WIN32
         // bgfx also builds Direct3D outside Windows (for layers such as DXVK) and reports it as
         // supported, although it cannot start on a normal Linux desktop.
@@ -199,16 +205,10 @@ BgfxRenderer::start(const platform::Window& window, std::optional<GraphicsApi> g
         return std::unexpected{StartFailure{}}; // bgfx gives no reason
     }
 
-    // From here bgfx is running. The renderer owns it as soon as it exists, so whatever happens
-    // below, its destructor shuts bgfx down before the window it draws into goes away. Until then
-    // (if the renderer itself cannot be allocated), nothing else would shut bgfx down.
-    std::unique_ptr<BgfxRenderer> renderer;
-    try {
-        renderer = std::make_unique<BgfxRenderer>(Key{});
-    } catch (...) {
-        bgfx::shutdown();
-        throw;
-    }
+    // From here bgfx is running. The RunningBgfx made here exists before the renderer is
+    // allocated, so if that allocation fails, it shuts bgfx down; once the renderer exists, the
+    // renderer owns bgfx, and shuts it down if anything below fails.
+    auto renderer = std::make_unique<BgfxRenderer>(Key{}, RunningBgfx{});
     const bgfx::RendererType::Enum bgfxType = bgfx::getRendererType();
     renderer->displayName_ =
         displayNameOf(graphicsApiOf(bgfxType), bgfx::getRendererName(bgfxType));
@@ -228,9 +228,17 @@ std::string_view BgfxRenderer::displayNameOf(GraphicsApi graphicsApi, std::strin
     return graphicsApi == GraphicsApi::Other ? bgfxName : render::displayName(graphicsApi);
 }
 
-BgfxRenderer::~BgfxRenderer() {
-    bgfx::shutdown();
+BgfxRenderer::RunningBgfx::RunningBgfx(RunningBgfx&& other) noexcept
+    : isOwner_{std::exchange(other.isOwner_, false)} {}
+
+BgfxRenderer::RunningBgfx::~RunningBgfx() {
+    if (isOwner_) {
+        bgfx::shutdown();
+    }
 }
+
+BgfxRenderer::BgfxRenderer(Key /*key*/, RunningBgfx&& runningBgfx) noexcept
+    : runningBgfx_{std::move(runningBgfx)} {}
 
 std::string_view BgfxRenderer::displayName() const {
     return displayName_;

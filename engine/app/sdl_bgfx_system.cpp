@@ -17,7 +17,7 @@ std::vector<render::GraphicsApi> SdlBgfxSystem::availableGraphicsApis() const {
 std::expected<std::unique_ptr<render::Renderer>, render::Renderer::StartFailure>
 SdlBgfxSystem::startRenderer(platform::Window& window,
                              std::optional<render::GraphicsApi> graphicsApi) {
-    return render::BgfxRenderer::start(window, graphicsApi);
+    return render::BgfxRenderer::start(window, graphicsApi, render::BgfxRenderer::Device::Best);
 }
 
 std::expected<std::unique_ptr<render::Renderer>, render::Renderer::StartFailure>

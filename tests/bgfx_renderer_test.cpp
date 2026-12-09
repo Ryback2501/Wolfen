@@ -25,7 +25,7 @@ TEST_CASE("The renderer refuses a window without a native handle, before startin
                              .sizeAfterResize = Size{.width = 1280, .height = 720},
                              .screen = std::nullopt,
                              .videoDriver = std::nullopt}};
-    const auto renderer = BgfxRenderer::start(window);
+    const auto renderer = BgfxRenderer::start(window, std::nullopt, BgfxRenderer::Device::Best);
     REQUIRE_FALSE(renderer.has_value());
     REQUIRE(renderer.error().reason == "the window has no handle a graphics API can draw into");
 }
@@ -39,7 +39,8 @@ TEST_CASE("A window without a native handle: the reason names the video driver t
                              .sizeAfterResize = Size{.width = 1280, .height = 720},
                              .screen = std::nullopt,
                              .videoDriver = "offscreen"}};
-    const auto renderer = BgfxRenderer::start(window, GraphicsApi::Vulkan);
+    const auto renderer =
+        BgfxRenderer::start(window, GraphicsApi::Vulkan, BgfxRenderer::Device::Best);
     REQUIRE_FALSE(renderer.has_value());
     REQUIRE(renderer.error().reason ==
             "the window has no handle a graphics API can draw into (video driver 'offscreen')");
