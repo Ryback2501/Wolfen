@@ -74,8 +74,8 @@ class BgfxRenderer final : public Renderer {
     // shuts it down when it is destroyed.
     BgfxRenderer(Key /*key*/, RunningBgfx&& runningBgfx) noexcept;
 
-    [[nodiscard]] std::string_view displayName() const override;
-    [[nodiscard]] bool drawsWithCpu() const override;
+    [[nodiscard]] std::string_view displayName() const noexcept override;
+    [[nodiscard]] bool drawsWithCpu() const noexcept override;
     void resize(Size pixelSize) override;
     void drawFrame(Colour backgroundColour) override;
 

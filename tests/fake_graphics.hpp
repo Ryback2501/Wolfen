@@ -129,10 +129,10 @@ class FakeRenderer final : public engine::render::Renderer {
         record_->steps.emplace_back("close renderer");
     }
 
-    [[nodiscard]] std::string_view displayName() const override {
+    [[nodiscard]] std::string_view displayName() const noexcept override {
         return behaviour_.displayName;
     }
-    [[nodiscard]] bool drawsWithCpu() const override {
+    [[nodiscard]] bool drawsWithCpu() const noexcept override {
         return behaviour_.drawsWithCpu;
     }
     void resize(engine::Size pixelSize) override {

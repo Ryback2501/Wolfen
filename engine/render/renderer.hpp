@@ -28,10 +28,10 @@ class Renderer {
     virtual ~Renderer() = default;
 
     // The graphics API it draws with, as shown to people, for example "Vulkan".
-    [[nodiscard]] virtual std::string_view displayName() const = 0;
+    [[nodiscard]] virtual std::string_view displayName() const noexcept = 0;
     // Whether it draws on a CPU device (a software rasterizer) instead of a graphics card, as far
     // as the rendering library can tell.
-    [[nodiscard]] virtual bool drawsWithCpu() const = 0;
+    [[nodiscard]] virtual bool drawsWithCpu() const noexcept = 0;
     // The window's size in pixels changed.
     virtual void resize(Size pixelSize) = 0;
     // Draws one frame: the whole window in the background colour.

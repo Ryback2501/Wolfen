@@ -10,7 +10,7 @@ Version Version::current() {
 
 Version::Version(std::string_view text) : text_{text} {}
 
-std::string_view Version::text() const {
+std::string_view Version::text() const noexcept {
     return text_;
 }
 

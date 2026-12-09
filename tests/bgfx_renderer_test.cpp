@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <optional>
+#include <utility>
 #include <vector>
 
 using wolfen::engine::Size;
@@ -71,4 +72,11 @@ TEST_CASE(
     REQUIRE(BgfxRenderer::displayNameOf(GraphicsApi::OpenGL, "OpenGL 2.1") == "OpenGL");
     REQUIRE(BgfxRenderer::displayNameOf(GraphicsApi::Direct3D11, "Direct3D 11") == "Direct3D 11");
     REQUIRE(BgfxRenderer::displayNameOf(GraphicsApi::Other, "Noop") == "Noop");
+}
+
+TEST_CASE("bgfx's renderer gives its graphics API's name and whether it draws with the CPU without "
+          "ever throwing",
+          "[renderer]") {
+    STATIC_REQUIRE(noexcept(std::declval<const BgfxRenderer&>().displayName()));
+    STATIC_REQUIRE(noexcept(std::declval<const BgfxRenderer&>().drawsWithCpu()));
 }

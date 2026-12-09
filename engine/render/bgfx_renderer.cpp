@@ -245,11 +245,11 @@ BgfxRenderer::RunningBgfx::~RunningBgfx() {
 BgfxRenderer::BgfxRenderer(Key /*key*/, RunningBgfx&& runningBgfx) noexcept
     : runningBgfx_{std::move(runningBgfx)} {}
 
-std::string_view BgfxRenderer::displayName() const {
+std::string_view BgfxRenderer::displayName() const noexcept {
     return displayName_;
 }
 
-bool BgfxRenderer::drawsWithCpu() const {
+bool BgfxRenderer::drawsWithCpu() const noexcept {
     return drawsWithCpu_;
 }
 
