@@ -1,6 +1,11 @@
 #ifndef WOLFEN_TESTS_CATCH_NAMES_HPP
 #define WOLFEN_TESTS_CATCH_NAMES_HPP
 
+// A test that includes this header names nothing from it: Catch2 picks the specialisations below
+// up by itself. The include check cannot see that use and would ask to remove the include, which
+// would bring the numbers back, so every file that includes it keeps it.
+// IWYU pragma: always_keep
+
 #include "platform/window.hpp"
 #include "render/graphics_api.hpp"
 
