@@ -16,8 +16,9 @@
 namespace wolfen::engine::render {
 
 // A renderer built on bgfx, drawing into one window on the calling thread. bgfx is a single
-// global system that refuses to start while it is running, so starting a second renderer while one
-// exists fails.
+// global system that refuses to start while it is running (bgfx::init returns false), so only one
+// BgfxRenderer can exist at a time. Never call start() while one exists: before bgfx refuses,
+// start() would already have made the running renderer draw a frame.
 class BgfxRenderer final : public Renderer {
     // The passkey: only BgfxRenderer can make a Key, so only start() can call the constructor,
     // while std::make_unique can still call it on start()'s behalf.
