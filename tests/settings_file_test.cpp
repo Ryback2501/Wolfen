@@ -4,7 +4,9 @@
 #include "settings_file.hpp"
 #include "temp_folder.hpp"
 
+#include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <expected>
 #include <filesystem>
@@ -32,11 +34,12 @@ TEST_CASE("No settings file: no saved screen", "[settings]") {
 }
 
 TEST_CASE("An empty or broken file, or a screen line with no name: no saved screen", "[settings]") {
-    for (const std::string text : {"", "garbage", "screen=", "screen=  \r\n", "foo=bar\n"}) {
-        const TempFolder folder;
-        folder.write("settings.ini", text);
-        REQUIRE_FALSE(settingsIn(folder).screen());
-    }
+    const std::string text =
+        GENERATE(as<std::string>{}, "", "garbage", "screen=", "screen=  \r\n", "foo=bar\n");
+    CAPTURE(text);
+    const TempFolder folder;
+    folder.write("settings.ini", text);
+    REQUIRE_FALSE(settingsIn(folder).screen());
 }
 
 TEST_CASE("The saved screen is read without spaces or a CR at the ends, among other lines",
@@ -101,12 +104,13 @@ TEST_CASE("A missing, empty or broken position: the screen is found by its name 
     noPositionLine.write("settings.ini", "screen=A\n");
     REQUIRE(settingsIn(noPositionLine).screen() == Screen{.name = "A", .position = std::nullopt});
 
-    for (const std::string positionText : {"", "garbage", "+5,0", "1.5,0", "1,2,3", "1", "1,", ",2",
-                                           "- 1,0", "99999999999,0", "0x10,0", "1;2"}) {
-        const TempFolder folder;
-        folder.write("settings.ini", "screen=A\nscreen_position=" + positionText + "\n");
-        REQUIRE(settingsIn(folder).screen() == Screen{.name = "A", .position = std::nullopt});
-    }
+    const std::string positionText =
+        GENERATE(as<std::string>{}, "", "garbage", "+5,0", "1.5,0", "1,2,3", "1", "1,", ",2",
+                 "- 1,0", "99999999999,0", "0x10,0", "1;2");
+    CAPTURE(positionText);
+    const TempFolder folder;
+    folder.write("settings.ini", "screen=A\nscreen_position=" + positionText + "\n");
+    REQUIRE(settingsIn(folder).screen() == Screen{.name = "A", .position = std::nullopt});
 }
 
 TEST_CASE(
