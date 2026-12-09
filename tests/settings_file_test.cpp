@@ -147,12 +147,16 @@ TEST_CASE("A settings.ini.tmp that is a folder: saving fails with settings.ini's
     REQUIRE(folder.text("settings.ini") == "screen=DP-1\nscreen_position=0,0\n");
 }
 
-TEST_CASE("A settings.ini that is a folder: no saved screen, and saving fails with its path and "
-          "the system's reason",
-          "[settings]") {
+TEST_CASE("A settings.ini that is a folder: no saved screen", "[settings]") {
     const TempFolder folder;
     std::filesystem::create_directory(folder.path() / "settings.ini");
     REQUIRE_FALSE(settingsIn(folder).screen());
+}
+
+TEST_CASE("A settings.ini that is a folder: saving fails with its path and the system's reason",
+          "[settings]") {
+    const TempFolder folder;
+    std::filesystem::create_directory(folder.path() / "settings.ini");
     const auto saved =
         settingsIn(folder).save(Screen{.name = "HDMI-2", .position = Point{.x = 0, .y = 0}});
     REQUIRE_FALSE(saved.has_value());
