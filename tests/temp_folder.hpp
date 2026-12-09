@@ -3,10 +3,12 @@
 
 #include <filesystem>
 #include <fstream>
+#include <ios>
 #include <iterator>
 #include <random>
 #include <string>
 #include <string_view>
+#include <system_error>
 
 namespace wolfen::tests {
 

@@ -1,11 +1,13 @@
 #include "core/colour.hpp"
 #include "core/point.hpp"
+#include "core/size.hpp"
 #include "core/version.hpp"
 #include "fake_graphics.hpp"
 #include "game.hpp"
 #include "platform/screen.hpp"
 #include "platform/window.hpp"
 #include "platform/window_mode.hpp"
+#include "render/graphics_api.hpp"
 #include "render/renderer.hpp"
 #include "runs.hpp"
 

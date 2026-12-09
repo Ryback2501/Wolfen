@@ -1,6 +1,5 @@
 #include "core/point.hpp"
 #include "fake_graphics.hpp"
-#include "launcher.hpp"
 #include "path_text.hpp"
 #include "platform/screen.hpp"
 #include "platform/window.hpp"
@@ -18,10 +17,10 @@
 #include <filesystem>
 #include <initializer_list>
 #include <optional>
-#include <ranges>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 using wolfen::engine::Point;

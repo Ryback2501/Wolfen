@@ -1,5 +1,7 @@
+#include "core/size.hpp"
 #include "fake_graphics.hpp"
 #include "render/bgfx_renderer.hpp"
+#include "render/graphics_api.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
