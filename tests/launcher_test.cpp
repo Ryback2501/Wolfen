@@ -85,10 +85,11 @@ void requireFullscreenStart(std::initializer_list<std::string_view> words,
     REQUIRE(run.exitCode() == 0);
 }
 
-// A screen, and the text of the settings file that saves it.
+// A screen, and the text of the settings file that saves it. The text is a view of a string
+// literal: building it cannot throw once the screen is built.
 struct SavedScreen {
     Screen screen;
-    std::string settingsText;
+    std::string_view settingsText;
 };
 
 // A start with the given settings file (nullopt: none) that has no usable screen, on a computer
