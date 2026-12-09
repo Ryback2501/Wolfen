@@ -136,9 +136,9 @@ void requireOpensOnSavedScreen(std::initializer_list<std::string_view> words,
     REQUIRE(run.exitCode() == 0);
 }
 
-// Options that open no window, with the given settings file text and with no file, on a computer
-// whose window would be on the given screen: no window, the settings file is not changed, and none
-// is created.
+// Options that open no window. With the given settings file text, on a computer whose window would
+// be on the given screen: no window, and the settings file is not changed. With no settings file:
+// none is created.
 void requireSettingsLeftAlone(std::initializer_list<std::string_view> words,
                               const std::string& settingsText, const Screen& screen) {
     const TempFolder folder;
