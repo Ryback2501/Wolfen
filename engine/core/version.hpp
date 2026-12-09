@@ -11,7 +11,7 @@ class Version {
     // The version this build was made from.
     static Version current();
 
-    [[nodiscard]] std::string_view text() const;
+    [[nodiscard]] std::string_view text() const noexcept;
 
   private:
     explicit Version(std::string_view text);
