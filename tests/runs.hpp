@@ -98,8 +98,7 @@ class LauncherRun final : public RunOutput {
 
     // words: what was typed after the program's name.
     LauncherRun(FakeGraphicsSystem& graphicsSystem, std::initializer_list<std::string_view> words)
-        : exitCode_{launcher(graphicsSystem, game::SettingsFile{ownFolder_.emplace().path()})
-                        .run(std::vector<std::string_view>{words})} {}
+        : LauncherRun{graphicsSystem, std::vector<std::string_view>{words}} {}
 
     // The same, with the words in a vector, which a test can keep from one run to the next (as
     // GENERATE does); a braced list cannot.
