@@ -1,6 +1,8 @@
 #ifndef WOLFEN_ENGINE_RENDER_BGFX_RENDERER_HPP
 #define WOLFEN_ENGINE_RENDER_BGFX_RENDERER_HPP
 
+#include "core/colour.hpp"
+#include "core/size.hpp"
 #include "platform/window.hpp"
 #include "render/graphics_api.hpp"
 #include "render/renderer.hpp"

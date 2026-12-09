@@ -3,6 +3,14 @@
 
 #include "app/graphics_system.hpp"
 #include "platform/sdl_library.hpp"
+#include "platform/window.hpp"
+#include "render/graphics_api.hpp"
+#include "render/renderer.hpp"
+
+#include <expected>
+#include <memory>
+#include <optional>
+#include <vector>
 
 namespace wolfen::engine::app {
 

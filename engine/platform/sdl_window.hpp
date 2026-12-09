@@ -1,11 +1,14 @@
 #ifndef WOLFEN_ENGINE_PLATFORM_SDL_WINDOW_HPP
 #define WOLFEN_ENGINE_PLATFORM_SDL_WINDOW_HPP
 
+#include "core/size.hpp"
 #include "platform/screen.hpp"
 #include "platform/window.hpp"
 
 #include <memory>
 #include <optional>
+#include <string_view>
+#include <vector>
 
 struct SDL_Window;
 

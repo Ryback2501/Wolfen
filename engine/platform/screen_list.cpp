@@ -1,6 +1,11 @@
 #include "platform/screen_list.hpp"
 
+#include "platform/screen.hpp"
+
+#include <cstddef>
+#include <optional>
 #include <utility>
+#include <vector>
 
 namespace wolfen::engine::platform {
 
