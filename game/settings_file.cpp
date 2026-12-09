@@ -46,9 +46,8 @@ std::string_view withoutSpacesAtTheEnds(std::string_view text) {
 // anything else, or for a number too large for an int.
 std::optional<int> wholeNumber(std::string_view text) {
     text = withoutSpacesAtTheEnds(text);
-    const std::string numberText{text}; // from_chars reads characters between two plain pointers
-    const char* begin = numberText.c_str();
-    const char* end = std::next(begin, static_cast<std::ptrdiff_t>(numberText.size()));
+    const char* begin = text.data();
+    const char* end = std::next(begin, static_cast<std::ptrdiff_t>(text.size()));
     int number = 0;
     const auto [parsedEnd, errorCode] = std::from_chars(begin, end, number);
     if (errorCode != std::errc{} || parsedEnd != end) {
