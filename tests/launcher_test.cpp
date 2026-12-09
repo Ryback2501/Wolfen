@@ -446,13 +446,13 @@ TEST_CASE("The --fullscreen option starts the game fullscreen, in any order with
 }
 
 TEST_CASE("Without --fullscreen the game starts in a window", "[options][fullscreen]") {
-    for (const auto words : {std::initializer_list<std::string_view>{},
-                             std::initializer_list<std::string_view>{"--graphics-api", "vulkan"}}) {
-        FakeGraphicsSystem graphicsSystem;
-        const LauncherRun run{graphicsSystem, words};
-        REQUIRE(graphicsSystem.record.windowRequest.placement.windowMode == WindowMode::Windowed);
-        REQUIRE(run.exitCode() == 0);
-    }
+    const std::vector<std::string_view> words = GENERATE(
+        std::vector<std::string_view>{}, std::vector<std::string_view>{"--graphics-api", "vulkan"});
+    CAPTURE(words);
+    FakeGraphicsSystem graphicsSystem;
+    const LauncherRun run{graphicsSystem, words};
+    REQUIRE(graphicsSystem.record.windowRequest.placement.windowMode == WindowMode::Windowed);
+    REQUIRE(run.exitCode() == 0);
 }
 
 TEST_CASE("In fullscreen, Esc quits with exit code 0", "[options][fullscreen]") {
@@ -477,10 +477,11 @@ TEST_CASE("The --fullscreen option given twice", "[options][fullscreen]") {
 TEST_CASE("A normal quit saves the screen the window was on in the game's folder, in a window or "
           "fullscreen",
           "[settings]") {
-    for (const auto quitEvent : {Window::Event::CloseRequested, Window::Event::EscapePressed}) {
-        requireScreenSavedOnQuit(quitEvent, {});
-        requireScreenSavedOnQuit(quitEvent, {"--fullscreen"});
-    }
+    const Window::Event quitEvent =
+        GENERATE(Window::Event::CloseRequested, Window::Event::EscapePressed);
+    CAPTURE(quitEvent);
+    requireScreenSavedOnQuit(quitEvent, {});
+    requireScreenSavedOnQuit(quitEvent, {"--fullscreen"});
 }
 
 TEST_CASE("The game opens on the saved screen, in a window or fullscreen", "[settings]") {
@@ -491,10 +492,11 @@ TEST_CASE("The game opens on the saved screen, in a window or fullscreen", "[set
 TEST_CASE("With no settings file, an empty or broken one, or no name, the game opens on the "
           "primary screen and saves a correct file",
           "[settings]") {
-    requirePrimaryScreenThenSaved(std::nullopt);
-    for (const std::string text : {"", "garbage", "screen="}) {
-        requirePrimaryScreenThenSaved(text);
-    }
+    const std::optional<std::string> settingsText =
+        GENERATE(std::optional<std::string>{}, std::optional<std::string>{""},
+                 std::optional<std::string>{"garbage"}, std::optional<std::string>{"screen="});
+    CAPTURE(settingsText);
+    requirePrimaryScreenThenSaved(settingsText);
 }
 
 TEST_CASE("A saved name with spaces around it, Windows line endings and another line is found",
