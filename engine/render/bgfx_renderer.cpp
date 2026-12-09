@@ -15,6 +15,7 @@
 #include <span>
 #include <stdexcept>
 #include <string>
+#include <utility>
 
 namespace wolfen::engine::render {
 
@@ -199,16 +200,10 @@ BgfxRenderer::start(const platform::Window& window, std::optional<GraphicsApi> g
         return std::unexpected{StartFailure{}}; // bgfx gives no reason
     }
 
-    // From here bgfx is running. The renderer owns it as soon as it exists, so whatever happens
-    // below, its destructor shuts bgfx down before the window it draws into goes away. Until then
-    // (if the renderer itself cannot be allocated), nothing else would shut bgfx down.
-    std::unique_ptr<BgfxRenderer> renderer;
-    try {
-        renderer = std::make_unique<BgfxRenderer>(Key{});
-    } catch (...) {
-        bgfx::shutdown();
-        throw;
-    }
+    // From here bgfx is running, and runningBgfx shuts it down if anything below fails, even
+    // allocating the renderer; once the renderer exists, it owns bgfx instead.
+    RunningBgfx runningBgfx;
+    auto renderer = std::make_unique<BgfxRenderer>(Key{}, std::move(runningBgfx));
     const bgfx::RendererType::Enum bgfxType = bgfx::getRendererType();
     renderer->displayName_ =
         displayNameOf(graphicsApiOf(bgfxType), bgfx::getRendererName(bgfxType));
@@ -228,9 +223,17 @@ std::string_view BgfxRenderer::displayNameOf(GraphicsApi graphicsApi, std::strin
     return graphicsApi == GraphicsApi::Other ? bgfxName : render::displayName(graphicsApi);
 }
 
-BgfxRenderer::~BgfxRenderer() {
-    bgfx::shutdown();
+BgfxRenderer::RunningBgfx::RunningBgfx(RunningBgfx&& other) noexcept
+    : isOwner_{std::exchange(other.isOwner_, false)} {}
+
+BgfxRenderer::RunningBgfx::~RunningBgfx() {
+    if (isOwner_) {
+        bgfx::shutdown();
+    }
 }
+
+BgfxRenderer::BgfxRenderer(Key /*key*/, RunningBgfx&& runningBgfx) noexcept
+    : runningBgfx_{std::move(runningBgfx)} {}
 
 std::string_view BgfxRenderer::displayName() const {
     return displayName_;

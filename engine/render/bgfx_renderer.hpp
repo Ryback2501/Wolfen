@@ -16,13 +16,30 @@
 namespace wolfen::engine::render {
 
 // A renderer built on bgfx, drawing into one window on the calling thread. bgfx is a single
-// global system, so only one BgfxRenderer may exist at a time.
+// global system that refuses to start while it is running, so starting a second renderer while one
+// exists fails.
 class BgfxRenderer final : public Renderer {
     // The passkey: only BgfxRenderer can make a Key, so only start() can call the constructor,
     // while std::make_unique can still call it on start()'s behalf.
     class Key {
         Key() = default;
         friend class BgfxRenderer;
+    };
+
+    // bgfx, running from when this is made (right after bgfx::init succeeds) until it is destroyed,
+    // which shuts bgfx down. Moving it hands that on: the object moved from no longer shuts bgfx
+    // down, so start() can own bgfx before the renderer exists and then give it to the renderer.
+    class RunningBgfx {
+      public:
+        RunningBgfx() = default;
+        RunningBgfx(const RunningBgfx&) = delete;
+        RunningBgfx& operator=(const RunningBgfx&) = delete;
+        RunningBgfx(RunningBgfx&& other) noexcept;
+        RunningBgfx& operator=(RunningBgfx&&) = delete;
+        ~RunningBgfx();
+
+      private:
+        bool isOwner_{true};
     };
 
   public:
@@ -51,14 +68,9 @@ class BgfxRenderer final : public Renderer {
     [[nodiscard]] static std::string_view displayNameOf(GraphicsApi graphicsApi,
                                                         std::string_view bgfxName);
 
-    // Only start() can call it (see Key), once bgfx is running. From then on the renderer owns
-    // bgfx: its destructor shuts bgfx down.
-    explicit BgfxRenderer(Key /*key*/) noexcept {}
-    BgfxRenderer(const BgfxRenderer&) = delete;
-    BgfxRenderer& operator=(const BgfxRenderer&) = delete;
-    BgfxRenderer(BgfxRenderer&&) = delete;
-    BgfxRenderer& operator=(BgfxRenderer&&) = delete;
-    ~BgfxRenderer() override;
+    // Only start() can call it (see Key), once bgfx is running. The renderer then owns bgfx, and
+    // shuts it down when it is destroyed.
+    BgfxRenderer(Key /*key*/, RunningBgfx&& runningBgfx) noexcept;
 
     [[nodiscard]] std::string_view displayName() const override;
     [[nodiscard]] bool drawsWithCpu() const override;
@@ -66,6 +78,8 @@ class BgfxRenderer final : public Renderer {
     void drawFrame(Colour backgroundColour) override;
 
   private:
+    // The first member, so bgfx is shut down after everything else the renderer holds.
+    RunningBgfx runningBgfx_;
     std::string displayName_;
     bool drawsWithCpu_{};
 };
