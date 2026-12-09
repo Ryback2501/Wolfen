@@ -205,10 +205,10 @@ BgfxRenderer::start(const platform::Window& window, std::optional<GraphicsApi> g
         return std::unexpected{StartFailure{}}; // bgfx gives no reason
     }
 
-    // From here bgfx is running, and runningBgfx shuts it down if anything below fails, even
-    // allocating the renderer; once the renderer exists, it owns bgfx instead.
-    RunningBgfx runningBgfx;
-    auto renderer = std::make_unique<BgfxRenderer>(Key{}, std::move(runningBgfx));
+    // From here bgfx is running. The RunningBgfx made here exists before the renderer is
+    // allocated, so if that allocation fails, it shuts bgfx down; once the renderer exists, the
+    // renderer owns bgfx, and shuts it down if anything below fails.
+    auto renderer = std::make_unique<BgfxRenderer>(Key{}, RunningBgfx{});
     const bgfx::RendererType::Enum bgfxType = bgfx::getRendererType();
     renderer->displayName_ =
         displayNameOf(graphicsApiOf(bgfxType), bgfx::getRendererName(bgfxType));
