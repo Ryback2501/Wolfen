@@ -1,3 +1,4 @@
+#include "catch_names.hpp"
 #include "core/colour.hpp"
 #include "core/point.hpp"
 #include "core/size.hpp"
@@ -11,7 +12,9 @@
 #include "render/renderer.hpp"
 #include "runs.hpp"
 
+#include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <optional>
 #include <string>
@@ -164,13 +167,13 @@ TEST_CASE("A hidden window can still be closed", "[game]") {
 
 TEST_CASE("The game starts on the graphics API it is given, after the start line",
           "[game][graphics-api]") {
-    for (const auto graphicsApi : {GraphicsApi::Vulkan, GraphicsApi::OpenGL}) {
-        FakeGraphicsSystem graphicsSystem;
-        const GameRun run{graphicsSystem, graphicsApi};
-        REQUIRE(graphicsSystem.record.outputWhenWindowOpened == versionLine());
-        REQUIRE(graphicsSystem.record.requestedGraphicsApi == graphicsApi);
-        REQUIRE(std::holds_alternative<Game::Ended>(run.outcome()));
-    }
+    const GraphicsApi graphicsApi = GENERATE(GraphicsApi::Vulkan, GraphicsApi::OpenGL);
+    CAPTURE(graphicsApi);
+    FakeGraphicsSystem graphicsSystem;
+    const GameRun run{graphicsSystem, graphicsApi};
+    REQUIRE(graphicsSystem.record.outputWhenWindowOpened == versionLine());
+    REQUIRE(graphicsSystem.record.requestedGraphicsApi == graphicsApi);
+    REQUIRE(std::holds_alternative<Game::Ended>(run.outcome()));
 }
 
 TEST_CASE("Given no graphics API, the game lets the engine choose", "[game][graphics-api]") {
@@ -203,17 +206,17 @@ TEST_CASE("Given no window mode, the game opens a window, not fullscreen", "[gam
 
 TEST_CASE("Asked for fullscreen, the game opens its window fullscreen, 1280x720 for later",
           "[game][fullscreen]") {
-    for (const auto graphicsApi :
-         {std::optional<GraphicsApi>{}, std::optional<GraphicsApi>{GraphicsApi::OpenGL}}) {
-        FakeGraphicsSystem graphicsSystem;
-        const GameRun run{graphicsSystem, graphicsApi, WindowMode::Fullscreen};
-        const auto& windowRequest = graphicsSystem.record.windowRequest;
-        REQUIRE(windowRequest.placement.windowMode == WindowMode::Fullscreen);
-        // The size the window gets when it first leaves fullscreen.
-        REQUIRE(windowRequest.windowedSize == Size{.width = 1280, .height = 720});
-        REQUIRE(graphicsSystem.record.requestedGraphicsApi == graphicsApi);
-        REQUIRE(std::holds_alternative<Game::Ended>(run.outcome()));
-    }
+    const std::optional<GraphicsApi> graphicsApi =
+        GENERATE(std::optional<GraphicsApi>{}, std::optional<GraphicsApi>{GraphicsApi::OpenGL});
+    CAPTURE(graphicsApi);
+    FakeGraphicsSystem graphicsSystem;
+    const GameRun run{graphicsSystem, graphicsApi, WindowMode::Fullscreen};
+    const auto& windowRequest = graphicsSystem.record.windowRequest;
+    REQUIRE(windowRequest.placement.windowMode == WindowMode::Fullscreen);
+    // The size the window gets when it first leaves fullscreen.
+    REQUIRE(windowRequest.windowedSize == Size{.width = 1280, .height = 720});
+    REQUIRE(graphicsSystem.record.requestedGraphicsApi == graphicsApi);
+    REQUIRE(std::holds_alternative<Game::Ended>(run.outcome()));
 }
 
 TEST_CASE("Each F11 press switches fullscreen once, and the game keeps drawing",
@@ -239,12 +242,13 @@ TEST_CASE("Switching fullscreen keeps the title with the renderer's name", "[gam
 }
 
 TEST_CASE("In fullscreen, Esc and the close button still end the game", "[game][fullscreen]") {
-    for (const auto quitEvent : {Window::Event::EscapePressed, Window::Event::CloseRequested}) {
-        FakeGraphicsSystem graphicsSystem;
-        graphicsSystem.events = {{}, {quitEvent}, {}};
-        const GameRun run{graphicsSystem, std::nullopt, WindowMode::Fullscreen};
-        REQUIRE(graphicsSystem.record.windowRequest.placement.windowMode == WindowMode::Fullscreen);
-        REQUIRE(graphicsSystem.record.frameColours.size() == 1);
-        REQUIRE(std::holds_alternative<Game::Ended>(run.outcome()));
-    }
+    const Window::Event quitEvent =
+        GENERATE(Window::Event::EscapePressed, Window::Event::CloseRequested);
+    CAPTURE(quitEvent);
+    FakeGraphicsSystem graphicsSystem;
+    graphicsSystem.events = {{}, {quitEvent}, {}};
+    const GameRun run{graphicsSystem, std::nullopt, WindowMode::Fullscreen};
+    REQUIRE(graphicsSystem.record.windowRequest.placement.windowMode == WindowMode::Fullscreen);
+    REQUIRE(graphicsSystem.record.frameColours.size() == 1);
+    REQUIRE(std::holds_alternative<Game::Ended>(run.outcome()));
 }

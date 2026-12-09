@@ -1,3 +1,4 @@
+#include "catch_names.hpp"
 #include "render/graphics_api.hpp"
 
 #include <catch2/catch_test_macros.hpp>

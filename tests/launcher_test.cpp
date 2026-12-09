@@ -1,3 +1,4 @@
+#include "catch_names.hpp"
 #include "core/point.hpp"
 #include "fake_graphics.hpp"
 #include "path_text.hpp"
@@ -9,7 +10,9 @@
 #include "runs.hpp"
 #include "temp_folder.hpp"
 
+#include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <algorithm>
 #include <cstddef>
@@ -20,7 +23,6 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 using wolfen::engine::Point;
@@ -194,15 +196,16 @@ TEST_CASE("The --help option prints the usage, opens no window and exits with 0"
 }
 
 TEST_CASE("The --help option wins over a wrong option and over --version", "[options][help]") {
-    for (const auto words : {std::initializer_list<std::string_view>{"--bogus", "--help"},
-                             std::initializer_list<std::string_view>{"--version", "--help"},
-                             std::initializer_list<std::string_view>{"--graphics-api", "--help"}}) {
-        FakeGraphicsSystem graphicsSystem;
-        const LauncherRun run{graphicsSystem, words};
-        REQUIRE(run.out() == usageHere);
-        REQUIRE(run.err().empty());
-        REQUIRE(run.exitCode() == 0);
-    }
+    const std::vector<std::string_view> words =
+        GENERATE(std::vector<std::string_view>{"--bogus", "--help"},
+                 std::vector<std::string_view>{"--version", "--help"},
+                 std::vector<std::string_view>{"--graphics-api", "--help"});
+    CAPTURE(words);
+    FakeGraphicsSystem graphicsSystem;
+    const LauncherRun run{graphicsSystem, words};
+    REQUIRE(run.out() == usageHere);
+    REQUIRE(run.err().empty());
+    REQUIRE(run.exitCode() == 0);
 }
 
 TEST_CASE("The usage lists only the graphics APIs available on this computer, in a fixed order",
@@ -232,31 +235,31 @@ TEST_CASE("The --version option prints exactly the version line, opens no window
 }
 
 TEST_CASE("The --version option wins over wrong and repeated options", "[options][version]") {
-    for (const auto words :
-         {std::initializer_list<std::string_view>{"--version", "--bogus"},
-          std::initializer_list<std::string_view>{"--graphics-api", "foo", "--version"},
-          std::initializer_list<std::string_view>{"--version", "--version"},
-          std::initializer_list<std::string_view>{"--graphics-api", "--version"}}) {
-        FakeGraphicsSystem graphicsSystem;
-        const LauncherRun run{graphicsSystem, words};
-        REQUIRE(run.out() == versionLine());
-        REQUIRE(run.err().empty());
-        REQUIRE(graphicsSystem.record.steps.empty());
-        REQUIRE(run.exitCode() == 0);
-    }
+    const std::vector<std::string_view> words =
+        GENERATE(std::vector<std::string_view>{"--version", "--bogus"},
+                 std::vector<std::string_view>{"--graphics-api", "foo", "--version"},
+                 std::vector<std::string_view>{"--version", "--version"},
+                 std::vector<std::string_view>{"--graphics-api", "--version"});
+    CAPTURE(words);
+    FakeGraphicsSystem graphicsSystem;
+    const LauncherRun run{graphicsSystem, words};
+    REQUIRE(run.out() == versionLine());
+    REQUIRE(run.err().empty());
+    REQUIRE(graphicsSystem.record.steps.empty());
+    REQUIRE(run.exitCode() == 0);
 }
 
 TEST_CASE("The --graphics-api option starts only the chosen graphics API, after the start line",
           "[options][graphics-api]") {
-    for (const auto& [name, graphicsApi] :
-         {std::pair{"vulkan", GraphicsApi::Vulkan}, std::pair{"opengl", GraphicsApi::OpenGL}}) {
-        FakeGraphicsSystem graphicsSystem;
-        const LauncherRun run{graphicsSystem, {"--graphics-api", name}};
-        REQUIRE(run.out() == versionLine());
-        REQUIRE(graphicsSystem.record.requestedGraphicsApi == graphicsApi);
-        REQUIRE(graphicsSystem.record.steps.front() == "open window");
-        REQUIRE(run.exitCode() == 0);
-    }
+    const auto [name, graphicsApi] = GENERATE(table<std::string_view, GraphicsApi>(
+        {{"vulkan", GraphicsApi::Vulkan}, {"opengl", GraphicsApi::OpenGL}}));
+    CAPTURE(name, graphicsApi);
+    FakeGraphicsSystem graphicsSystem;
+    const LauncherRun run{graphicsSystem, {"--graphics-api", name}};
+    REQUIRE(run.out() == versionLine());
+    REQUIRE(graphicsSystem.record.requestedGraphicsApi == graphicsApi);
+    REQUIRE(graphicsSystem.record.steps.front() == "open window");
+    REQUIRE(run.exitCode() == 0);
 }
 
 TEST_CASE("With no options the game lets the engine choose the graphics API",
@@ -275,12 +278,12 @@ TEST_CASE("A graphics API that is not available on this computer", "[options][gr
 }
 
 TEST_CASE("A graphics API name Wolfen does not know", "[options][graphics-api]") {
-    for (const auto name : {std::string_view{"foo"}, std::string_view{"Vulkan"}}) {
-        FakeGraphicsSystem graphicsSystem;
-        requireOptionError(graphicsSystem, {"--graphics-api", name},
-                           "Unknown graphics API '" + std::string{name} +
-                               "'. Available: vulkan, opengl");
-    }
+    const std::string_view name = GENERATE(std::string_view{"foo"}, std::string_view{"Vulkan"});
+    CAPTURE(name);
+    FakeGraphicsSystem graphicsSystem;
+    requireOptionError(graphicsSystem, {"--graphics-api", name},
+                       "Unknown graphics API '" + std::string{name} +
+                           "'. Available: vulkan, opengl");
 }
 
 TEST_CASE("The --graphics-api option with no name", "[options][graphics-api]") {
@@ -307,11 +310,11 @@ TEST_CASE("The old --renderer option is unknown", "[options][graphics-api]") {
 }
 
 TEST_CASE("Unknown options, including the --option=value form", "[options]") {
-    for (const auto word : {std::string_view{"--bogus"}, std::string_view{"foo"},
-                            std::string_view{"--graphics-api=vulkan"}}) {
-        FakeGraphicsSystem graphicsSystem;
-        requireOptionError(graphicsSystem, {word}, "Unknown option '" + std::string{word} + "'");
-    }
+    const std::string_view word = GENERATE(std::string_view{"--bogus"}, std::string_view{"foo"},
+                                           std::string_view{"--graphics-api=vulkan"});
+    CAPTURE(word);
+    FakeGraphicsSystem graphicsSystem;
+    requireOptionError(graphicsSystem, {word}, "Unknown option '" + std::string{word} + "'");
 }
 
 TEST_CASE("Only the first error, reading left to right, is printed", "[options]") {
@@ -443,13 +446,13 @@ TEST_CASE("The --fullscreen option starts the game fullscreen, in any order with
 }
 
 TEST_CASE("Without --fullscreen the game starts in a window", "[options][fullscreen]") {
-    for (const auto words : {std::initializer_list<std::string_view>{},
-                             std::initializer_list<std::string_view>{"--graphics-api", "vulkan"}}) {
-        FakeGraphicsSystem graphicsSystem;
-        const LauncherRun run{graphicsSystem, words};
-        REQUIRE(graphicsSystem.record.windowRequest.placement.windowMode == WindowMode::Windowed);
-        REQUIRE(run.exitCode() == 0);
-    }
+    const std::vector<std::string_view> words = GENERATE(
+        std::vector<std::string_view>{}, std::vector<std::string_view>{"--graphics-api", "vulkan"});
+    CAPTURE(words);
+    FakeGraphicsSystem graphicsSystem;
+    const LauncherRun run{graphicsSystem, words};
+    REQUIRE(graphicsSystem.record.windowRequest.placement.windowMode == WindowMode::Windowed);
+    REQUIRE(run.exitCode() == 0);
 }
 
 TEST_CASE("In fullscreen, Esc quits with exit code 0", "[options][fullscreen]") {
@@ -474,10 +477,11 @@ TEST_CASE("The --fullscreen option given twice", "[options][fullscreen]") {
 TEST_CASE("A normal quit saves the screen the window was on in the game's folder, in a window or "
           "fullscreen",
           "[settings]") {
-    for (const auto quitEvent : {Window::Event::CloseRequested, Window::Event::EscapePressed}) {
-        requireScreenSavedOnQuit(quitEvent, {});
-        requireScreenSavedOnQuit(quitEvent, {"--fullscreen"});
-    }
+    const Window::Event quitEvent =
+        GENERATE(Window::Event::CloseRequested, Window::Event::EscapePressed);
+    CAPTURE(quitEvent);
+    requireScreenSavedOnQuit(quitEvent, {});
+    requireScreenSavedOnQuit(quitEvent, {"--fullscreen"});
 }
 
 TEST_CASE("The game opens on the saved screen, in a window or fullscreen", "[settings]") {
@@ -488,10 +492,11 @@ TEST_CASE("The game opens on the saved screen, in a window or fullscreen", "[set
 TEST_CASE("With no settings file, an empty or broken one, or no name, the game opens on the "
           "primary screen and saves a correct file",
           "[settings]") {
-    requirePrimaryScreenThenSaved(std::nullopt);
-    for (const std::string text : {"", "garbage", "screen="}) {
-        requirePrimaryScreenThenSaved(text);
-    }
+    const std::optional<std::string> settingsText =
+        GENERATE(std::optional<std::string>{}, std::optional<std::string>{""},
+                 std::optional<std::string>{"garbage"}, std::optional<std::string>{"screen="});
+    CAPTURE(settingsText);
+    requirePrimaryScreenThenSaved(settingsText);
 }
 
 TEST_CASE("A saved name with spaces around it, Windows line endings and another line is found",
