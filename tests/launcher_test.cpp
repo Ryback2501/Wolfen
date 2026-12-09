@@ -704,16 +704,17 @@ TEST_CASE("With --software, --graphics-api is ignored completely", "[software][g
 
 TEST_CASE("The --software option combines with --fullscreen in any order",
           "[software][fullscreen]") {
-    requireSoftwareStart({"--software", "--fullscreen"}, GraphicsApi::Vulkan, "Vulkan, software");
-    requireSoftwareStart({"--fullscreen", "--software"}, GraphicsApi::Vulkan, "Vulkan, software");
+    const GraphicsApi cpuGraphicsApi = GraphicsApi::Vulkan;
+    const std::string_view rendererText = "Vulkan, software";
+    requireSoftwareStart({"--software", "--fullscreen"}, cpuGraphicsApi, rendererText);
+    requireSoftwareStart({"--fullscreen", "--software"}, cpuGraphicsApi, rendererText);
     FakeGraphicsSystem graphicsSystem;
-    graphicsSystem.cpuGraphicsApis = {GraphicsApi::Vulkan};
+    graphicsSystem.cpuGraphicsApis = {cpuGraphicsApi};
     graphicsSystem.events = {{Window::Event::FullscreenKeyPressed}, {}};
     const LauncherRun run{graphicsSystem, {"--fullscreen", "--software"}};
     REQUIRE(graphicsSystem.record.windowRequest.placement.windowMode == WindowMode::Fullscreen);
     REQUIRE(graphicsSystem.record.fullscreenSwitchCount == 1);
-    REQUIRE(graphicsSystem.record.titles ==
-            std::vector<std::string>{titleWith("Vulkan, software")});
+    REQUIRE(graphicsSystem.record.titles == std::vector<std::string>{titleWith(rendererText)});
 }
 
 TEST_CASE("The --software option given twice", "[software][options]") {
