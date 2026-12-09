@@ -85,45 +85,54 @@ void requireFullscreenStart(std::initializer_list<std::string_view> words,
     REQUIRE(run.exitCode() == 0);
 }
 
-// A start with the given settings file (nullopt: none) that has no usable screen: the window is
-// asked for no screen (the primary one), and a normal quit saves the screen it was on.
-void requirePrimaryScreenThenSaved(const std::optional<std::string>& settingsText) {
+// A screen, and the text of the settings file that saves it.
+struct SavedScreen {
+    Screen screen;
+    std::string settingsText;
+};
+
+// A start with the given settings file (nullopt: none) that has no usable screen, on a computer
+// whose window ends on the given screen: the window is asked for no screen (the primary one), and
+// a normal quit saves the screen it was on.
+void requirePrimaryScreenThenSaved(const std::optional<std::string>& settingsText,
+                                   const SavedScreen& screenAtQuit) {
     const TempFolder folder;
     if (settingsText) {
         folder.write("settings.ini", *settingsText);
     }
     FakeGraphicsSystem graphicsSystem;
-    graphicsSystem.screen = Screen{.name = "DP-1", .position = Point{.x = 0, .y = 0}};
+    graphicsSystem.screen = screenAtQuit.screen;
     const LauncherRun run{graphicsSystem, folder.path(), {"--fullscreen"}};
     REQUIRE_FALSE(graphicsSystem.record.windowRequest.placement.screen);
-    REQUIRE(folder.text("settings.ini") == "screen=DP-1\nscreen_position=0,0\n");
+    REQUIRE(folder.text("settings.ini") == screenAtQuit.settingsText);
     REQUIRE(run.err().empty());
     REQUIRE(run.exitCode() == 0);
 }
 
-// A start with the given options in a window that ends with the given quit event: the screen the
-// window was on is saved in the game's folder, with no warning, exit 0.
+// A start with the given options in a window on the given screen that ends with the given quit
+// event: that screen is saved in the game's folder, with no warning, exit 0.
 void requireScreenSavedOnQuit(Window::Event quitEvent,
-                              std::initializer_list<std::string_view> words) {
+                              std::initializer_list<std::string_view> words,
+                              const SavedScreen& screenAtQuit) {
     const TempFolder folder;
     FakeGraphicsSystem graphicsSystem;
-    graphicsSystem.screen = Screen{.name = "HDMI-2", .position = Point{.x = 1920, .y = 0}};
+    graphicsSystem.screen = screenAtQuit.screen;
     graphicsSystem.events = {{}, {quitEvent}};
     const LauncherRun run{graphicsSystem, folder.path(), words};
-    REQUIRE(folder.text("settings.ini") == "screen=HDMI-2\nscreen_position=1920,0\n");
+    REQUIRE(folder.text("settings.ini") == screenAtQuit.settingsText);
     REQUIRE(run.err().empty());
     REQUIRE(run.exitCode() == 0);
 }
 
-// A start with the given options and a saved screen: the window is asked for that screen, by its
-// name and its position.
-void requireOpensOnSavedScreen(std::initializer_list<std::string_view> words) {
+// A start with the given options and the given saved screen: the window is asked for that screen,
+// by its name and its position.
+void requireOpensOnSavedScreen(std::initializer_list<std::string_view> words,
+                               const SavedScreen& savedScreen) {
     const TempFolder folder;
-    folder.write("settings.ini", "screen=HDMI-2\nscreen_position=1920,0\n");
+    folder.write("settings.ini", savedScreen.settingsText);
     FakeGraphicsSystem graphicsSystem;
     const LauncherRun run{graphicsSystem, folder.path(), words};
-    REQUIRE(graphicsSystem.record.windowRequest.placement.screen ==
-            Screen{.name = "HDMI-2", .position = Point{.x = 1920, .y = 0}});
+    REQUIRE(graphicsSystem.record.windowRequest.placement.screen == savedScreen.screen);
     REQUIRE(run.exitCode() == 0);
 }
 
@@ -480,13 +489,19 @@ TEST_CASE("A normal quit saves the screen the window was on in the game's folder
     const Window::Event quitEvent =
         GENERATE(Window::Event::CloseRequested, Window::Event::EscapePressed);
     CAPTURE(quitEvent);
-    requireScreenSavedOnQuit(quitEvent, {});
-    requireScreenSavedOnQuit(quitEvent, {"--fullscreen"});
+    const SavedScreen screenAtQuit{
+        .screen = {.name = "HDMI-2", .position = Point{.x = 1920, .y = 0}},
+        .settingsText = "screen=HDMI-2\nscreen_position=1920,0\n"};
+    requireScreenSavedOnQuit(quitEvent, {}, screenAtQuit);
+    requireScreenSavedOnQuit(quitEvent, {"--fullscreen"}, screenAtQuit);
 }
 
 TEST_CASE("The game opens on the saved screen, in a window or fullscreen", "[settings]") {
-    requireOpensOnSavedScreen({});
-    requireOpensOnSavedScreen({"--fullscreen"});
+    const SavedScreen savedScreen{
+        .screen = {.name = "HDMI-2", .position = Point{.x = 1920, .y = 0}},
+        .settingsText = "screen=HDMI-2\nscreen_position=1920,0\n"};
+    requireOpensOnSavedScreen({}, savedScreen);
+    requireOpensOnSavedScreen({"--fullscreen"}, savedScreen);
 }
 
 TEST_CASE("With no settings file, an empty or broken one, or no name, the game opens on the "
@@ -496,7 +511,9 @@ TEST_CASE("With no settings file, an empty or broken one, or no name, the game o
         GENERATE(std::optional<std::string>{}, std::optional<std::string>{""},
                  std::optional<std::string>{"garbage"}, std::optional<std::string>{"screen="});
     CAPTURE(settingsText);
-    requirePrimaryScreenThenSaved(settingsText);
+    const SavedScreen screenAtQuit{.screen = {.name = "DP-1", .position = Point{.x = 0, .y = 0}},
+                                   .settingsText = "screen=DP-1\nscreen_position=0,0\n"};
+    requirePrimaryScreenThenSaved(settingsText, screenAtQuit);
 }
 
 TEST_CASE("A saved name with spaces around it, Windows line endings and another line is found",
