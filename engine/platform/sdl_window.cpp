@@ -36,40 +36,37 @@ std::optional<std::string> currentVideoDriver() {
     return std::string{videoDriver};
 }
 
-// Adds the Window::Event an SDL event stands for, if any.
-void addWindowEvent(const SDL_Event& event, std::vector<Window::Event>& events) {
+// The Window::Event an SDL event stands for, or nullopt when it stands for none.
+std::optional<Window::Event> windowEventFor(const SDL_Event& event) {
     switch (event.type) {
     case SDL_EVENT_QUIT:
     case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
-        events.push_back(Window::Event::CloseRequested);
-        break;
+        return Window::Event::CloseRequested;
     case SDL_EVENT_KEY_DOWN:
         // A key held down repeats; only the first press counts.
         if (event.key.repeat) {
-            break;
+            return std::nullopt;
         }
         if (event.key.key == SDLK_ESCAPE) {
-            events.push_back(Window::Event::EscapePressed);
-        } else if (event.key.key == SDLK_F11) {
-            events.push_back(Window::Event::FullscreenKeyPressed);
+            return Window::Event::EscapePressed;
         }
-        break;
+        if (event.key.key == SDLK_F11) {
+            return Window::Event::FullscreenKeyPressed;
+        }
+        return std::nullopt;
     case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
-        events.push_back(Window::Event::Resized);
-        break;
+        return Window::Event::Resized;
     case SDL_EVENT_WINDOW_MINIMIZED:
     case SDL_EVENT_WINDOW_OCCLUDED:
     case SDL_EVENT_WINDOW_HIDDEN:
-        events.push_back(Window::Event::Hidden);
-        break;
+        return Window::Event::Hidden;
     case SDL_EVENT_WINDOW_RESTORED:
     case SDL_EVENT_WINDOW_MAXIMIZED:
     case SDL_EVENT_WINDOW_EXPOSED:
     case SDL_EVENT_WINDOW_SHOWN:
-        events.push_back(Window::Event::Shown);
-        break;
+        return Window::Event::Shown;
     default:
-        break;
+        return std::nullopt;
     }
 }
 
@@ -82,7 +79,7 @@ std::optional<Screen> screenOf(SDL_DisplayID display) {
         return std::nullopt;
     }
     Screen screen{.name = name, .position = std::nullopt};
-    if (SDL_Rect bounds; SDL_GetDisplayBounds(display, &bounds)) {
+    if (SDL_Rect bounds{}; SDL_GetDisplayBounds(display, &bounds)) {
         screen.position = Point{.x = bounds.x, .y = bounds.y};
     }
     return screen;
@@ -115,63 +112,107 @@ SDL_DisplayID displayFor(const std::optional<Screen>& savedScreen) {
     return index ? namedDisplays[*index] : SDL_GetPrimaryDisplay();
 }
 
-} // namespace
-
-SdlWindow::SdlWindow(const Window::Request& request) {
-    if (request.placement.windowMode == WindowMode::Fullscreen) {
-        firstWindowedSize_ = request.windowedSize;
+// A set of SDL properties, released when this object is destroyed.
+class Properties {
+  public:
+    // Throws StartupError when SDL cannot make one.
+    Properties() : id_{SDL_CreateProperties()} {
+        if (id_ == 0) {
+            throw StartupError{sdlError("could not prepare the window")};
+        }
     }
-#ifdef __linux__
-    // Wayland first, X11 as the fallback. On a Wayland desktop the X11 route (through XWayland)
-    // crashes bgfx's OpenGL renderer: EGL has to guess the display type and guesses Wayland.
-    SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "wayland,x11");
-#endif
-    if (!SDL_Init(SDL_INIT_VIDEO)) {
-        throw StartupError{sdlError("could not start the video system")};
+    Properties(const Properties&) = delete;
+    Properties& operator=(const Properties&) = delete;
+    // Moving leaves the moved-from object empty (0), which SDL_DestroyProperties ignores.
+    Properties(Properties&& other) noexcept : id_{std::exchange(other.id_, 0)} {}
+    Properties& operator=(Properties&&) = delete;
+    ~Properties() {
+        SDL_DestroyProperties(id_);
     }
 
-    const SDL_PropertiesID properties = SDL_CreateProperties();
+    [[nodiscard]] SDL_PropertiesID id() const {
+        return id_;
+    }
+
+  private:
+    SDL_PropertiesID id_;
+};
+
+// What SDL needs to open the window the request asks for, on the screen it names.
+Properties windowCreationProperties(const Window::Request& request) {
+    Properties properties;
     const auto centredPosition = static_cast<std::int64_t>(
         SDL_WINDOWPOS_CENTERED_DISPLAY(displayFor(request.placement.screen)));
-    SDL_SetStringProperty(properties, SDL_PROP_WINDOW_CREATE_TITLE_STRING, request.title.c_str());
-    SDL_SetNumberProperty(properties, SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER,
-                          request.windowedSize.width);
-    SDL_SetNumberProperty(properties, SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER,
-                          request.windowedSize.height);
-    SDL_SetNumberProperty(properties, SDL_PROP_WINDOW_CREATE_X_NUMBER, centredPosition);
-    SDL_SetNumberProperty(properties, SDL_PROP_WINDOW_CREATE_Y_NUMBER, centredPosition);
-    SDL_SetBooleanProperty(properties, SDL_PROP_WINDOW_CREATE_RESIZABLE_BOOLEAN,
-                           request.isResizable);
-    SDL_SetBooleanProperty(properties, SDL_PROP_WINDOW_CREATE_HIGH_PIXEL_DENSITY_BOOLEAN, true);
+    // Setting a property fails only when SDL runs out of memory. The window then opens with SDL's
+    // default for it (an untitled or fixed-size window, for example), which the player sees.
+    static_cast<void>(SDL_SetStringProperty(properties.id(), SDL_PROP_WINDOW_CREATE_TITLE_STRING,
+                                            request.title.c_str()));
+    static_cast<void>(SDL_SetNumberProperty(properties.id(), SDL_PROP_WINDOW_CREATE_WIDTH_NUMBER,
+                                            request.windowedSize.width));
+    static_cast<void>(SDL_SetNumberProperty(properties.id(), SDL_PROP_WINDOW_CREATE_HEIGHT_NUMBER,
+                                            request.windowedSize.height));
+    static_cast<void>(
+        SDL_SetNumberProperty(properties.id(), SDL_PROP_WINDOW_CREATE_X_NUMBER, centredPosition));
+    static_cast<void>(
+        SDL_SetNumberProperty(properties.id(), SDL_PROP_WINDOW_CREATE_Y_NUMBER, centredPosition));
+    static_cast<void>(SDL_SetBooleanProperty(
+        properties.id(), SDL_PROP_WINDOW_CREATE_RESIZABLE_BOOLEAN, request.isResizable));
+    static_cast<void>(SDL_SetBooleanProperty(
+        properties.id(), SDL_PROP_WINDOW_CREATE_HIGH_PIXEL_DENSITY_BOOLEAN, true));
     // Fullscreen covers the screen that holds the window's centre: the chosen one, as the window
     // is centred there. No fullscreen mode is ever set, so it is borderless at the screen's own
     // resolution and the screen's mode never changes.
-    SDL_SetBooleanProperty(properties, SDL_PROP_WINDOW_CREATE_FULLSCREEN_BOOLEAN,
-                           request.placement.windowMode == WindowMode::Fullscreen);
-    sdlWindow_ = SDL_CreateWindowWithProperties(properties);
-    SDL_DestroyProperties(properties);
+    static_cast<void>(
+        SDL_SetBooleanProperty(properties.id(), SDL_PROP_WINDOW_CREATE_FULLSCREEN_BOOLEAN,
+                               request.placement.windowMode == WindowMode::Fullscreen));
+    return properties;
+}
 
-    if (sdlWindow_ == nullptr) {
-        const std::string message = sdlError("could not open the window");
-        SDL_Quit();
-        throw StartupError{message};
+} // namespace
+
+SdlWindow::VideoSystem::VideoSystem() {
+#ifdef __linux__
+    // Wayland first, X11 as the fallback. On a Wayland desktop the X11 route (through XWayland)
+    // crashes bgfx's OpenGL renderer: EGL has to guess the display type and guesses Wayland. SDL
+    // reads this when the video system starts, so it is set right before. Setting it fails when
+    // the player set SDL_VIDEO_DRIVER themselves, which then wins, or when SDL runs out of memory,
+    // and then SDL tries the video drivers in its own order: either way the game still starts.
+    static_cast<void>(SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "wayland,x11"));
+#endif
+    if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) {
+        throw StartupError{sdlError("could not start the video system")};
     }
 }
 
-SdlWindow::~SdlWindow() {
-    SDL_DestroyWindow(sdlWindow_);
-    SDL_Quit();
+SdlWindow::VideoSystem::~VideoSystem() {
+    SDL_QuitSubSystem(SDL_INIT_VIDEO);
+}
+
+void SdlWindow::SdlWindowDeleter::operator()(SDL_Window* sdlWindow) const {
+    SDL_DestroyWindow(sdlWindow);
+}
+
+SdlWindow::SdlWindow(const Window::Request& request)
+    : sdlWindow_{SDL_CreateWindowWithProperties(windowCreationProperties(request).id())} {
+    if (sdlWindow_ == nullptr) {
+        throw StartupError{sdlError("could not open the window")};
+    }
+    if (request.placement.windowMode == WindowMode::Fullscreen) {
+        firstWindowedSize_ = request.windowedSize;
+    }
 }
 
 std::vector<Window::Event> SdlWindow::pollEvents() {
     std::vector<Window::Event> events;
-    SDL_Event event;
+    SDL_Event event{};
     while (SDL_PollEvent(&event)) {
         if (event.type == SDL_EVENT_WINDOW_LEAVE_FULLSCREEN) {
             firstWindowedSize_.reset();
             windowedPlacement_.reset();
         }
-        addWindowEvent(event, events);
+        if (const std::optional<Window::Event> windowEvent = windowEventFor(event)) {
+            events.push_back(*windowEvent);
+        }
     }
     return events;
 }
@@ -179,22 +220,24 @@ std::vector<Window::Event> SdlWindow::pollEvents() {
 std::vector<Window::Event> SdlWindow::waitEvents() {
     // Sleeps until there is an event and leaves it in the queue, so pollEvents() takes it with the
     // rest. If waiting fails, the queue is polled as it is.
-    SDL_WaitEvent(nullptr);
+    static_cast<void>(SDL_WaitEvent(nullptr));
     return pollEvents();
 }
 
 Size SdlWindow::pixelSize() const {
     Size size;
-    SDL_GetWindowSizeInPixels(sdlWindow_, &size.width, &size.height);
+    // It fails only for a window that does not exist, and this one exists as long as the object.
+    static_cast<void>(SDL_GetWindowSizeInPixels(sdlWindow_.get(), &size.width, &size.height));
     return size;
 }
 
 void SdlWindow::setTitle(std::string_view title) {
-    SDL_SetWindowTitle(sdlWindow_, std::string{title}.c_str());
+    // It fails only for a window that does not exist, and this one exists as long as the object.
+    static_cast<void>(SDL_SetWindowTitle(sdlWindow_.get(), std::string{title}.c_str()));
 }
 
 void SdlWindow::switchFullscreen() {
-    if ((SDL_GetWindowFlags(sdlWindow_) & SDL_WINDOW_FULLSCREEN) != 0) {
+    if ((SDL_GetWindowFlags(sdlWindow_.get()) & SDL_WINDOW_FULLSCREEN) != 0) {
         leaveFullscreen();
     } else {
         enterFullscreen();
@@ -203,43 +246,55 @@ void SdlWindow::switchFullscreen() {
 
 void SdlWindow::enterFullscreen() {
     WindowedPlacement placement;
-    SDL_GetWindowPosition(sdlWindow_, &placement.x, &placement.y);
-    SDL_GetWindowSize(sdlWindow_, &placement.size.width, &placement.size.height);
-    placement.isMaximized = (SDL_GetWindowFlags(sdlWindow_) & SDL_WINDOW_MAXIMIZED) != 0;
+    // Both fail only for a window that does not exist, and this one exists as long as the object.
+    static_cast<void>(SDL_GetWindowPosition(sdlWindow_.get(), &placement.x, &placement.y));
+    static_cast<void>(
+        SDL_GetWindowSize(sdlWindow_.get(), &placement.size.width, &placement.size.height));
+    placement.isMaximized = (SDL_GetWindowFlags(sdlWindow_.get()) & SDL_WINDOW_MAXIMIZED) != 0;
     windowedPlacement_ = placement;
 
-    // Borderless, on the screen that holds the window's centre (see the constructor).
-    SDL_SetWindowFullscreen(sdlWindow_, true);
+    // Borderless, on the screen that holds the window's centre (see windowCreationProperties). If
+    // it fails, the window stays as it is, and the player sees that F11 did nothing.
+    static_cast<void>(SDL_SetWindowFullscreen(sdlWindow_.get(), true));
     // Some systems switch a moment later; waiting keeps the window's state up to date for the next
-    // switch.
-    SDL_SyncWindow(sdlWindow_);
+    // switch. If the system takes too long, SDL stops waiting; the next switch reads the window's
+    // state again anyway.
+    static_cast<void>(SDL_SyncWindow(sdlWindow_.get()));
 }
 
 void SdlWindow::leaveFullscreen() {
-    const SDL_DisplayID display = SDL_GetDisplayForWindow(sdlWindow_);
-    SDL_SetWindowFullscreen(sdlWindow_, false);
-    // Wait until the window has left fullscreen, so the requests below apply to the window.
-    SDL_SyncWindow(sdlWindow_);
+    const SDL_DisplayID display = SDL_GetDisplayForWindow(sdlWindow_.get());
+    // If it fails, the window stays fullscreen, and the player sees that F11 did nothing.
+    static_cast<void>(SDL_SetWindowFullscreen(sdlWindow_.get(), false));
+    // Wait until the window has left fullscreen, so the requests below apply to the window. If the
+    // system takes too long, SDL stops waiting, and the requests below are sent anyway.
+    static_cast<void>(SDL_SyncWindow(sdlWindow_.get()));
 
-    // The system may ignore a position (Wayland always does): nothing is reported or retried.
+    // The system may refuse or ignore a request (Wayland always ignores a position): the window
+    // keeps the size and place the system gave it, which the player sees, and nothing is reported
+    // or retried.
     if (windowedPlacement_) {
         if (windowedPlacement_->isMaximized) {
-            SDL_MaximizeWindow(sdlWindow_);
+            static_cast<void>(SDL_MaximizeWindow(sdlWindow_.get()));
         } else {
-            SDL_SetWindowSize(sdlWindow_, windowedPlacement_->size.width,
-                              windowedPlacement_->size.height);
-            SDL_SetWindowPosition(sdlWindow_, windowedPlacement_->x, windowedPlacement_->y);
+            static_cast<void>(SDL_SetWindowSize(sdlWindow_.get(), windowedPlacement_->size.width,
+                                                windowedPlacement_->size.height));
+            static_cast<void>(SDL_SetWindowPosition(sdlWindow_.get(), windowedPlacement_->x,
+                                                    windowedPlacement_->y));
         }
     } else if (firstWindowedSize_) {
         const auto centredPosition = static_cast<int>(SDL_WINDOWPOS_CENTERED_DISPLAY(display));
-        SDL_SetWindowSize(sdlWindow_, firstWindowedSize_->width, firstWindowedSize_->height);
-        SDL_SetWindowPosition(sdlWindow_, centredPosition, centredPosition);
+        static_cast<void>(SDL_SetWindowSize(sdlWindow_.get(), firstWindowedSize_->width,
+                                            firstWindowedSize_->height));
+        static_cast<void>(
+            SDL_SetWindowPosition(sdlWindow_.get(), centredPosition, centredPosition));
     }
-    SDL_SyncWindow(sdlWindow_);
+    // Waits for the requests above, as when entering fullscreen; a timeout changes nothing.
+    static_cast<void>(SDL_SyncWindow(sdlWindow_.get()));
 }
 
 std::optional<Screen> SdlWindow::screen() const {
-    const SDL_DisplayID display = SDL_GetDisplayForWindow(sdlWindow_);
+    const SDL_DisplayID display = SDL_GetDisplayForWindow(sdlWindow_.get());
     if (display == 0) {
         return std::nullopt; // the system cannot say which screen holds the window
     }
@@ -247,7 +302,7 @@ std::optional<Screen> SdlWindow::screen() const {
 }
 
 Window::NativeHandles SdlWindow::nativeHandles() const {
-    const SDL_PropertiesID properties = SDL_GetWindowProperties(sdlWindow_);
+    const SDL_PropertiesID properties = SDL_GetWindowProperties(sdlWindow_.get());
     std::optional<std::string> videoDriver = currentVideoDriver();
 #ifdef _WIN32
     return {.kind = Window::NativeHandles::Kind::Windows,

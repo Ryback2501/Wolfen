@@ -2,6 +2,7 @@
 #define WOLFEN_ENGINE_APP_SDL_BGFX_SYSTEM_HPP
 
 #include "app/graphics_system.hpp"
+#include "platform/sdl_library.hpp"
 
 namespace wolfen::engine::app {
 
@@ -15,6 +16,12 @@ class SdlBgfxSystem final : public GraphicsSystem {
                   std::optional<render::GraphicsApi> graphicsApi) override;
     std::expected<std::unique_ptr<render::Renderer>, render::Renderer::StartFailure>
     startCpuRenderer(platform::Window& window, render::GraphicsApi graphicsApi) override;
+
+  private:
+    // SDL's last clean-up must run once nothing uses SDL any more. This system outlives every
+    // window and renderer it opens, because main() builds it first; and members are destroyed in
+    // reverse order, so keep this the first member, before any member that uses SDL.
+    platform::SdlLibrary sdlLibrary_;
 };
 
 } // namespace wolfen::engine::app
