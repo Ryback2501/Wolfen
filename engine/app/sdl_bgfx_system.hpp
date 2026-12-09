@@ -18,8 +18,9 @@ class SdlBgfxSystem final : public GraphicsSystem {
     startCpuRenderer(platform::Window& window, render::GraphicsApi graphicsApi) override;
 
   private:
-    // This system outlives every window and renderer it opens (main() builds it first), and as its
-    // first member this is destroyed last, so SDL's last clean-up runs once nothing uses SDL.
+    // SDL's last clean-up must run once nothing uses SDL any more. This system outlives every
+    // window and renderer it opens, because main() builds it first; and members are destroyed in
+    // reverse order, so keep this the first member, before any member that uses SDL.
     platform::SdlLibrary sdlLibrary_;
 };
 
