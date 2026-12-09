@@ -60,8 +60,7 @@ class BgfxRenderer final : public Renderer {
     // not start: the window has no handle, or it started on a graphics card; no reason when bgfx
     // said no.
     [[nodiscard]] static std::expected<std::unique_ptr<BgfxRenderer>, StartFailure>
-    start(const platform::Window& window, std::optional<GraphicsApi> graphicsApi = std::nullopt,
-          Device device = Device::Best);
+    start(const platform::Window& window, std::optional<GraphicsApi> graphicsApi, Device device);
 
     // The name a renderer shows for the graphics API bgfx runs: Wolfen's display name, or
     // bgfxName, bgfx's own name, for a graphics API Wolfen does not name.
