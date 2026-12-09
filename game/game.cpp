@@ -1,8 +1,14 @@
 #include "game.hpp"
 
+#include "app/graphics_system.hpp"
+#include "console.hpp"
 #include "core/colour.hpp"
+#include "core/size.hpp"
 #include "core/startup_error.hpp"
 #include "core/version.hpp"
+#include "platform/window.hpp"
+#include "render/graphics_api.hpp"
+#include "render/renderer.hpp"
 
 #include <algorithm>
 #include <array>
@@ -11,6 +17,7 @@
 #include <memory>
 #include <optional>
 #include <ostream>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>

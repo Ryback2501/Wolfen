@@ -1,7 +1,15 @@
 #include "app/sdl_bgfx_system.hpp"
 
 #include "platform/sdl_window.hpp"
+#include "platform/window.hpp"
 #include "render/bgfx_renderer.hpp"
+#include "render/graphics_api.hpp"
+#include "render/renderer.hpp"
+
+#include <expected>
+#include <memory>
+#include <optional>
+#include <vector>
 
 namespace wolfen::engine::app {
 

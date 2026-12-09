@@ -1,7 +1,11 @@
 #include "render/bgfx_renderer.hpp"
 
+#include "core/colour.hpp"
 #include "core/first_match.hpp"
+#include "core/size.hpp"
+#include "platform/window.hpp"
 #include "render/graphics_api.hpp"
+#include "render/renderer.hpp"
 
 #include <bgfx/bgfx.h>
 
@@ -16,6 +20,7 @@
 #include <stdexcept>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace wolfen::engine::render {
 

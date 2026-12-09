@@ -9,7 +9,6 @@ Checks: >
   cppcoreguidelines-*,
   -cppcoreguidelines-avoid-magic-numbers,
   misc-*,
-  -misc-include-cleaner,
   -misc-non-private-member-variables-in-classes,
   modernize-*,
   -modernize-use-trailing-return-type,
@@ -21,4 +20,9 @@ Checks: >
 WarningsAsErrors: '*'
 HeaderFilterRegex: '/(engine|game|tests)/'
 FormatStyle: file
+CheckOptions:
+  # We include SDL's all-in-one header, as SDL recommends, and bgfx's macros come from its own
+  # headers: the include check skips both libraries, matched by their include folders so that no
+  # folder of ours named SDL3 or bgfx is skipped too.
+  misc-include-cleaner.IgnoreHeaders: 'include/SDL3/.*;include/bgfx/.*'
 ...
