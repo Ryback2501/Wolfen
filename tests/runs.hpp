@@ -30,26 +30,25 @@ inline std::string versionLine() {
     return "Wolfen " + std::string{engine::Version::current().text()} + "\n";
 }
 
-// What one run printed on its two output streams.
-class RunOutput {
+// A console that prints into two text buffers, so a run can give back what it printed.
+class CapturedConsole {
   public:
+    // The console to hand to the game or the launcher: it prints into this object's buffers.
+    [[nodiscard]] game::Console console() {
+        return {.output = out_, .errorOutput = err_};
+    }
+
+    // What was printed on the normal output.
     [[nodiscard]] std::string out() const {
         return out_.str();
     }
+    // What was printed on the error output.
     [[nodiscard]] std::string err() const {
         return err_.str();
     }
-
-  protected:
-    RunOutput() = default;
-
-    // The stream the run prints its normal output to.
-    [[nodiscard]] std::ostringstream& outStream() {
+    // The normal output's buffer, for a fake that records what was printed at a given moment.
+    [[nodiscard]] const std::ostringstream& outStream() const {
         return out_;
-    }
-    // The console the run prints to: its two streams.
-    [[nodiscard]] game::Console console() {
-        return {.output = out_, .errorOutput = err_};
     }
 
   private:
@@ -59,7 +58,7 @@ class RunOutput {
 
 // Runs the game once with the given fake graphics system, and records what the game had printed
 // when it opened the window.
-class GameRun final : public RunOutput {
+class GameRun final {
   public:
     // With the best graphics API for this computer, in a window on the primary screen.
     explicit GameRun(FakeGraphicsSystem& graphicsSystem)
@@ -73,25 +72,33 @@ class GameRun final : public RunOutput {
         : outcome_{watchedGame(graphicsSystem)
                        .run(graphicsApi, {.windowMode = windowMode, .screen = std::nullopt})} {}
 
+    [[nodiscard]] std::string out() const {
+        return capturedConsole_.out();
+    }
+    [[nodiscard]] std::string err() const {
+        return capturedConsole_.err();
+    }
     [[nodiscard]] const game::Game::Outcome& outcome() const {
         return outcome_;
     }
 
   private:
-    // A game printing to this run's streams; the graphics system records what it had printed
+    // A game printing to this run's console; the graphics system records what it had printed
     // when the window opened.
     game::Game watchedGame(FakeGraphicsSystem& graphicsSystem) {
-        graphicsSystem.watchedOutput = &outStream();
-        return game::Game{console(), graphicsSystem};
+        graphicsSystem.watchedOutput = &capturedConsole_.outStream();
+        return game::Game{capturedConsole_.console(), graphicsSystem};
     }
 
+    // Declared first, so it exists before the run prints to it.
+    CapturedConsole capturedConsole_;
     game::Game::Outcome outcome_;
 };
 
 // Runs the launcher once with the given words and fake graphics system, handing it the settings
 // file of the game's folder. Unless a game folder is given, the game's folder is a new temporary
 // one, deleted after the run.
-class LauncherRun final : public RunOutput {
+class LauncherRun final {
   public:
     // Says that the list starts with the program's name, as the operating system gives it.
     struct ProgramNameFirst {};
@@ -131,6 +138,12 @@ class LauncherRun final : public RunOutput {
                         .run(argc, argv.data());
     }
 
+    [[nodiscard]] std::string out() const {
+        return capturedConsole_.out();
+    }
+    [[nodiscard]] std::string err() const {
+        return capturedConsole_.err();
+    }
     [[nodiscard]] int exitCode() const {
         return exitCode_;
     }
@@ -143,13 +156,15 @@ class LauncherRun final : public RunOutput {
     }
 
   private:
-    // A launcher printing to this run's streams.
+    // A launcher printing to this run's console.
     game::Launcher launcher(FakeGraphicsSystem& graphicsSystem, game::SettingsFile settingsFile) {
-        return game::Launcher{console(), graphicsSystem, std::move(settingsFile)};
+        return game::Launcher{capturedConsole_.console(), graphicsSystem, std::move(settingsFile)};
     }
 
-    // The game's folder, made only for a run that is not given one. Declared first, so it can be
-    // made before the run.
+    // Declared first, so it exists before the run prints to it.
+    CapturedConsole capturedConsole_;
+    // The game's folder, made only for a run that is not given one. Declared before the exit code,
+    // so it can be made before the run.
     std::optional<TempFolder> ownFolder_;
     int exitCode_{};
 };
