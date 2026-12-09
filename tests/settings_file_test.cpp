@@ -21,7 +21,6 @@ using wolfen::tests::TempFolder;
 
 namespace {
 
-// The settings file of a game whose folder is the given one.
 SettingsFile settingsIn(const TempFolder& folder) {
     return SettingsFile{folder.path()};
 }
