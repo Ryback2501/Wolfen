@@ -136,16 +136,18 @@ void requireOpensOnSavedScreen(std::initializer_list<std::string_view> words,
     REQUIRE(run.exitCode() == 0);
 }
 
-// Options that open no window, with a saved screen and with none: no window, the settings file is
-// not changed, and none is created.
-void requireSettingsLeftAlone(std::initializer_list<std::string_view> words) {
+// Options that open no window, with the given settings file text and with no file, on a computer
+// whose window would be on the given screen: no window, the settings file is not changed, and none
+// is created.
+void requireSettingsLeftAlone(std::initializer_list<std::string_view> words,
+                              const std::string& settingsText, const Screen& screen) {
     const TempFolder folder;
-    folder.write("settings.ini", "screen=HDMI-2\n");
+    folder.write("settings.ini", settingsText);
     FakeGraphicsSystem graphicsSystem;
-    graphicsSystem.screen = Screen{.name = "DP-1", .position = std::nullopt};
+    graphicsSystem.screen = screen;
     const LauncherRun run{graphicsSystem, folder.path(), words};
     REQUIRE(graphicsSystem.record.steps.empty());
-    REQUIRE(folder.text("settings.ini") == "screen=HDMI-2\n");
+    REQUIRE(folder.text("settings.ini") == settingsText);
 
     const TempFolder noFile;
     FakeGraphicsSystem again;
@@ -165,19 +167,18 @@ std::ptrdiff_t countOf(const std::vector<std::string>& steps, std::string_view s
     return std::ranges::count(steps, step);
 }
 
-// A start with the given options on a computer where only Vulkan can draw with the CPU: the game
-// draws with the CPU on Vulkan, never starts a renderer on the graphics card, says so in the title,
-// and exits with 0.
-void requireSoftwareStart(std::initializer_list<std::string_view> words) {
+// A start with the given options on a computer where only the given graphics API can draw with the
+// CPU, and it is the first one tried: the game draws with the CPU on it, never starts a renderer on
+// the graphics card, shows the given renderer text in the title, and exits with 0.
+void requireSoftwareStart(std::initializer_list<std::string_view> words, GraphicsApi cpuGraphicsApi,
+                          std::string_view rendererText) {
     FakeGraphicsSystem graphicsSystem;
-    graphicsSystem.cpuGraphicsApis = {GraphicsApi::Vulkan};
+    graphicsSystem.cpuGraphicsApis = {cpuGraphicsApi};
     const LauncherRun run{graphicsSystem, words};
     REQUIRE(run.err().empty());
-    REQUIRE(graphicsSystem.record.triedCpuGraphicsApis ==
-            std::vector<GraphicsApi>{GraphicsApi::Vulkan});
+    REQUIRE(graphicsSystem.record.triedCpuGraphicsApis == std::vector<GraphicsApi>{cpuGraphicsApi});
     REQUIRE(countOf(graphicsSystem.record.steps, "start renderer") == 0);
-    REQUIRE(graphicsSystem.record.titles ==
-            std::vector<std::string>{titleWith("Vulkan, software")});
+    REQUIRE(graphicsSystem.record.titles == std::vector<std::string>{titleWith(rendererText)});
     REQUIRE(run.exitCode() == 0);
 }
 
@@ -545,10 +546,12 @@ TEST_CASE("Fullscreen is not remembered: after quitting fullscreen, the next sta
 TEST_CASE("With --help, --version or a wrong option, no window opens and the settings file is "
           "left alone",
           "[settings][options]") {
-    requireSettingsLeftAlone({"--help"});
-    requireSettingsLeftAlone({"--version"});
-    requireSettingsLeftAlone({"--graphics-api", "nope"});
-    requireSettingsLeftAlone({"--bogus"});
+    const std::string settingsText = "screen=HDMI-2\n";
+    const Screen screen{.name = "DP-1", .position = std::nullopt};
+    requireSettingsLeftAlone({"--help"}, settingsText, screen);
+    requireSettingsLeftAlone({"--version"}, settingsText, screen);
+    requireSettingsLeftAlone({"--graphics-api", "nope"}, settingsText, screen);
+    requireSettingsLeftAlone({"--bogus"}, settingsText, screen);
 }
 
 TEST_CASE("A start that fails never writes the settings file", "[settings][startup]") {
@@ -651,7 +654,7 @@ TEST_CASE("The usage lists --software right after --fullscreen", "[options][help
 }
 
 TEST_CASE("With --software the game draws with the CPU, and the title says so", "[software]") {
-    requireSoftwareStart({"--software"});
+    requireSoftwareStart({"--software"}, GraphicsApi::Vulkan, "Vulkan, software");
 }
 
 TEST_CASE(
@@ -688,18 +691,21 @@ TEST_CASE(
 }
 
 TEST_CASE("With --software, --graphics-api is ignored completely", "[software][graphics-api]") {
-    requireSoftwareStart({"--graphics-api", "opengl", "--software"});
-    requireSoftwareStart({"--software", "--graphics-api", "opengl"});
-    requireSoftwareStart({"--graphics-api", "foo", "--software"});
-    requireSoftwareStart({"--graphics-api", "--software"});
-    requireSoftwareStart({"--software", "--graphics-api"});
-    requireSoftwareStart({"--graphics-api", "vulkan", "--graphics-api", "opengl", "--software"});
+    const GraphicsApi cpuGraphicsApi = GraphicsApi::Vulkan;
+    const std::string_view rendererText = "Vulkan, software";
+    requireSoftwareStart({"--graphics-api", "opengl", "--software"}, cpuGraphicsApi, rendererText);
+    requireSoftwareStart({"--software", "--graphics-api", "opengl"}, cpuGraphicsApi, rendererText);
+    requireSoftwareStart({"--graphics-api", "foo", "--software"}, cpuGraphicsApi, rendererText);
+    requireSoftwareStart({"--graphics-api", "--software"}, cpuGraphicsApi, rendererText);
+    requireSoftwareStart({"--software", "--graphics-api"}, cpuGraphicsApi, rendererText);
+    requireSoftwareStart({"--graphics-api", "vulkan", "--graphics-api", "opengl", "--software"},
+                         cpuGraphicsApi, rendererText);
 }
 
 TEST_CASE("The --software option combines with --fullscreen in any order",
           "[software][fullscreen]") {
-    requireSoftwareStart({"--software", "--fullscreen"});
-    requireSoftwareStart({"--fullscreen", "--software"});
+    requireSoftwareStart({"--software", "--fullscreen"}, GraphicsApi::Vulkan, "Vulkan, software");
+    requireSoftwareStart({"--fullscreen", "--software"}, GraphicsApi::Vulkan, "Vulkan, software");
     FakeGraphicsSystem graphicsSystem;
     graphicsSystem.cpuGraphicsApis = {GraphicsApi::Vulkan};
     graphicsSystem.events = {{Window::Event::FullscreenKeyPressed}, {}};
