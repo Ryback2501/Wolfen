@@ -61,14 +61,16 @@ test: $(CONFIGURED)
 run: build
 	./$(DIST_DIR)/wolfen$(EXE) $(ARGS)
 
-# clang-tidy runs once per file, CORES at a time, each into its own log. The largest files start
-# first (`ls -S`), so the slowest one runs alongside the others instead of alone at the end. When
-# all runs have ended, the logs of this run's files are printed one after another; a finding in
-# any file fails lint.
+# clang-tidy runs once per file, headers included: misc-include-cleaner only reports on the file
+# clang-tidy is given, never on the headers that file includes. A header has no entry in the
+# compile database, so clang-tidy borrows the flags of a source file next to it. CORES files run at
+# a time, each into its own log. The largest files start first (`ls -S`), so the slowest one runs
+# alongside the others instead of alone at the end. When all runs have ended, the logs of this
+# run's files are printed one after another; a finding in any file fails lint.
 lint: $(CONFIGURED)
 	clang-format --dry-run --Werror $(SOURCES)
 	mkdir -p $(LINT_LOGS)
-	files='$(filter %.cpp,$(SOURCES))'; status=0; \
+	files='$(SOURCES)'; status=0; \
 	ls -S $$files | xargs -n 1 -P $(CORES) bash -c \
 	  'clang-tidy -p $(BUILD_DIR) --quiet "$$1" > "$(LINT_LOGS)/$${1//\//_}.log" 2>&1' _ \
 	  || status=$$?; \
