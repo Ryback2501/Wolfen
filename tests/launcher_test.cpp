@@ -659,8 +659,8 @@ TEST_CASE("With --software the game draws with the CPU, and the title says so", 
 }
 
 TEST_CASE(
-    "With --software the graphics APIs that can draw with the CPU are tried in the order Vulkan, "
-    "Direct3D 11, Direct3D 12, each in a window of its own",
+    "With --software the graphics APIs that can draw with the CPU are tried in a fixed order, "
+    "Vulkan, Direct3D 11, Direct3D 12, each in a window of its own",
     "[software]") {
     FakeGraphicsSystem graphicsSystem;
     graphicsSystem.availableGraphicsApisOnThisComputer = {
@@ -680,8 +680,10 @@ TEST_CASE(
             std::vector<std::string>{titleWith("Direct3D 12, software")});
     REQUIRE(run.err().empty());
     REQUIRE(run.exitCode() == 0);
+}
 
-    // Only the graphics APIs available on this computer are tried.
+TEST_CASE("With --software only the graphics APIs available on this computer are tried",
+          "[software]") {
     FakeGraphicsSystem windows;
     windows.availableGraphicsApisOnThisComputer = {GraphicsApi::OpenGL, GraphicsApi::Direct3D11};
     windows.cpuGraphicsApis = {GraphicsApi::Direct3D11};
@@ -703,7 +705,7 @@ TEST_CASE("With --software, --graphics-api is ignored completely", "[software][g
                          cpuGraphicsApi, rendererText);
 }
 
-TEST_CASE("The --software option combines with --fullscreen in any order",
+TEST_CASE("The --software option starts fullscreen with --fullscreen in either order",
           "[software][fullscreen]") {
     const GraphicsApi cpuGraphicsApi = GraphicsApi::Vulkan;
     const std::string_view rendererText = "Vulkan, software";
@@ -711,11 +713,18 @@ TEST_CASE("The --software option combines with --fullscreen in any order",
     requireSoftwareStart({"--fullscreen", "--software"}, cpuGraphicsApi, rendererText);
     FakeGraphicsSystem graphicsSystem;
     graphicsSystem.cpuGraphicsApis = {cpuGraphicsApi};
-    graphicsSystem.events = {{Window::Event::FullscreenKeyPressed}, {}};
     const LauncherRun run{graphicsSystem, {"--fullscreen", "--software"}};
     REQUIRE(graphicsSystem.record.windowRequest.placement.windowMode == WindowMode::Fullscreen);
+}
+
+TEST_CASE("With --software, F11 still switches fullscreen", "[software][fullscreen]") {
+    FakeGraphicsSystem graphicsSystem;
+    graphicsSystem.cpuGraphicsApis = {GraphicsApi::Vulkan};
+    graphicsSystem.events = {{Window::Event::FullscreenKeyPressed}, {}};
+    const LauncherRun run{graphicsSystem, {"--fullscreen", "--software"}};
     REQUIRE(graphicsSystem.record.fullscreenSwitchCount == 1);
-    REQUIRE(graphicsSystem.record.titles == std::vector<std::string>{titleWith(rendererText)});
+    REQUIRE(graphicsSystem.record.titles ==
+            std::vector<std::string>{titleWith("Vulkan, software")});
 }
 
 TEST_CASE("The --software option given twice", "[software][options]") {
@@ -724,32 +733,38 @@ TEST_CASE("The --software option given twice", "[software][options]") {
                        "Option '--software' given twice");
 }
 
-TEST_CASE(
-    "With --software, an unknown option is still an error, and --help and --version still win",
-    "[software][options]") {
+TEST_CASE("With --software, an unknown option is still an error", "[software][options]") {
     FakeGraphicsSystem graphicsSystem;
     requireOptionError(graphicsSystem, {"--software", "--bogus"}, "Unknown option '--bogus'");
-
-    FakeGraphicsSystem helpGraphicsSystem;
-    const LauncherRun helpRun{helpGraphicsSystem, {"--help", "--software"}};
-    REQUIRE(helpRun.out() == usageHere);
-    REQUIRE(helpRun.exitCode() == 0);
-
-    FakeGraphicsSystem versionGraphicsSystem;
-    const LauncherRun versionRun{versionGraphicsSystem, {"--version", "--software"}};
-    REQUIRE(versionRun.out() == versionLine());
-    REQUIRE(versionRun.exitCode() == 0);
 }
 
-TEST_CASE("When no graphics API can draw with the CPU: the message, one line per graphics API "
-          "tried, no window left open, exit 1",
+TEST_CASE("With --software, --help still wins", "[software][options]") {
+    FakeGraphicsSystem graphicsSystem;
+    const LauncherRun run{graphicsSystem, {"--help", "--software"}};
+    REQUIRE(run.out() == usageHere);
+    REQUIRE(run.exitCode() == 0);
+}
+
+TEST_CASE("With --software, --version still wins", "[software][options]") {
+    FakeGraphicsSystem graphicsSystem;
+    const LauncherRun run{graphicsSystem, {"--version", "--software"}};
+    REQUIRE(run.out() == versionLine());
+    REQUIRE(run.exitCode() == 0);
+}
+
+TEST_CASE("When no graphics API that can draw with the CPU is available: the message, nothing "
+          "tried, exit 1",
           "[software]") {
     FakeGraphicsSystem noneAvailable; // as on macOS: no graphics API that can draw with the CPU
     noneAvailable.availableGraphicsApisOnThisComputer = {GraphicsApi::OpenGL, GraphicsApi::Metal};
     requireNoCpuGraphicsApi(noneAvailable,
                             "No graphics API can draw with the CPU on this computer.\n");
     REQUIRE(noneAvailable.record.triedCpuGraphicsApis.empty());
+}
 
+TEST_CASE("When the graphics APIs that can draw with the CPU all fail: the message, one line per "
+          "graphics API tried, no window left open, exit 1",
+          "[software]") {
     FakeGraphicsSystem noneStarts; // as on Linux without a CPU Vulkan driver
     noneStarts.availableGraphicsApisOnThisComputer = {GraphicsApi::Vulkan, GraphicsApi::OpenGL};
     noneStarts.cpuFailureReasons = {
