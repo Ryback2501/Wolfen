@@ -65,7 +65,7 @@ const std::string hintLine = "Run 'wolfen --help' to see the available options.\
 
 // An option error: the message on stderr, then the hint line; nothing on stdout, no window, exit 1.
 void requireOptionError(FakeGraphicsSystem& graphicsSystem,
-                        std::initializer_list<std::string_view> words, const std::string& message) {
+                        const std::vector<std::string_view>& words, const std::string& message) {
     const LauncherRun run{graphicsSystem, words};
     REQUIRE(run.err() == message + "\n" + hintLine);
     REQUIRE(run.out().empty());
@@ -137,25 +137,6 @@ void requireOpensOnSavedScreen(std::initializer_list<std::string_view> words,
     REQUIRE(run.exitCode() == 0);
 }
 
-// Options that open no window. With the given settings file text, on a computer whose window would
-// be on the given screen: no window, and the settings file is not changed. With no settings file:
-// none is created.
-void requireSettingsLeftAlone(std::initializer_list<std::string_view> words,
-                              const std::string& settingsText, const Screen& screen) {
-    const TempFolder folder;
-    folder.write("settings.ini", settingsText);
-    FakeGraphicsSystem graphicsSystem;
-    graphicsSystem.screen = screen;
-    const LauncherRun run{graphicsSystem, folder.path(), words};
-    REQUIRE(graphicsSystem.record.steps.empty());
-    REQUIRE(folder.text("settings.ini") == settingsText);
-
-    const TempFolder noFile;
-    FakeGraphicsSystem again;
-    const LauncherRun runAgain{again, noFile.path(), words};
-    REQUIRE_FALSE(noFile.hasFile("settings.ini"));
-}
-
 // The window title with the given renderer text: "Wolfen vX.Y.Z (<renderer>)".
 std::string titleWith(std::string_view rendererDisplayName) {
     std::string title = versionLine();
@@ -221,18 +202,16 @@ TEST_CASE("The --help option wins over a wrong option and over --version", "[opt
 
 TEST_CASE("The usage lists only the graphics APIs available on this computer, in a fixed order",
           "[options][help]") {
+    const auto [availableGraphicsApis, availableNames] =
+        GENERATE(table<std::vector<GraphicsApi>, std::string_view>(
+            {{{GraphicsApi::OpenGL, GraphicsApi::Vulkan, GraphicsApi::Direct3D12},
+              "vulkan, opengl, d3d12"},
+             {{GraphicsApi::Metal}, "metal"},
+             {std::vector<GraphicsApi>{}, "(none)"}}));
+    CAPTURE(availableGraphicsApis, availableNames);
     FakeGraphicsSystem graphicsSystem;
-    graphicsSystem.availableGraphicsApisOnThisComputer = {GraphicsApi::OpenGL, GraphicsApi::Vulkan,
-                                                          GraphicsApi::Direct3D12};
-    REQUIRE(LauncherRun{graphicsSystem, {"--help"}}.out() == usage("vulkan, opengl, d3d12"));
-
-    FakeGraphicsSystem mac;
-    mac.availableGraphicsApisOnThisComputer = {GraphicsApi::Metal};
-    REQUIRE(LauncherRun{mac, {"--help"}}.out() == usage("metal"));
-
-    FakeGraphicsSystem none;
-    none.availableGraphicsApisOnThisComputer = {};
-    REQUIRE(LauncherRun{none, {"--help"}}.out() == usage("(none)"));
+    graphicsSystem.availableGraphicsApisOnThisComputer = availableGraphicsApis;
+    REQUIRE(LauncherRun{graphicsSystem, {"--help"}}.out() == usage(availableNames));
 }
 
 TEST_CASE("The --version option prints exactly the version line, opens no window and exits with 0",
@@ -298,13 +277,13 @@ TEST_CASE("A graphics API name Wolfen does not know", "[options][graphics-api]")
 }
 
 TEST_CASE("The --graphics-api option with no name", "[options][graphics-api]") {
-    FakeGraphicsSystem alone;
-    requireOptionError(alone, {"--graphics-api"},
-                       "Option '--graphics-api' needs a graphics API name");
     // A word starting with '-' is never a name: the first error is the missing name.
-    FakeGraphicsSystem followed;
-    requireOptionError(followed, {"--graphics-api", "--bogus"},
-                       "Option '--graphics-api' needs a graphics API name");
+    const std::vector<std::string_view> words =
+        GENERATE(std::vector<std::string_view>{"--graphics-api"},
+                 std::vector<std::string_view>{"--graphics-api", "--bogus"});
+    CAPTURE(words);
+    FakeGraphicsSystem graphicsSystem;
+    requireOptionError(graphicsSystem, words, "Option '--graphics-api' needs a graphics API name");
 }
 
 TEST_CASE("The --graphics-api option given twice", "[options][graphics-api]") {
@@ -314,10 +293,12 @@ TEST_CASE("The --graphics-api option given twice", "[options][graphics-api]") {
 }
 
 TEST_CASE("The old --renderer option is unknown", "[options][graphics-api]") {
-    FakeGraphicsSystem withName;
-    requireOptionError(withName, {"--renderer", "vulkan"}, "Unknown option '--renderer'");
-    FakeGraphicsSystem alone;
-    requireOptionError(alone, {"--renderer"}, "Unknown option '--renderer'");
+    const std::vector<std::string_view> words =
+        GENERATE(std::vector<std::string_view>{"--renderer", "vulkan"},
+                 std::vector<std::string_view>{"--renderer"});
+    CAPTURE(words);
+    FakeGraphicsSystem graphicsSystem;
+    requireOptionError(graphicsSystem, words, "Unknown option '--renderer'");
 }
 
 TEST_CASE("Unknown options, including the --option=value form", "[options]") {
@@ -547,32 +528,55 @@ TEST_CASE("Fullscreen is not remembered: after quitting fullscreen, the next sta
 TEST_CASE("With --help, --version or a wrong option, no window opens and the settings file is "
           "left alone",
           "[settings][options]") {
+    const std::vector<std::string_view> words = GENERATE(
+        std::vector<std::string_view>{"--help"}, std::vector<std::string_view>{"--version"},
+        std::vector<std::string_view>{"--graphics-api", "nope"},
+        std::vector<std::string_view>{"--bogus"});
+    CAPTURE(words);
     const std::string settingsText = "screen=HDMI-2\n";
-    const Screen screen{.name = "DP-1", .position = std::nullopt};
-    requireSettingsLeftAlone({"--help"}, settingsText, screen);
-    requireSettingsLeftAlone({"--version"}, settingsText, screen);
-    requireSettingsLeftAlone({"--graphics-api", "nope"}, settingsText, screen);
-    requireSettingsLeftAlone({"--bogus"}, settingsText, screen);
+    const TempFolder folder;
+    folder.write("settings.ini", settingsText);
+    FakeGraphicsSystem graphicsSystem;
+    graphicsSystem.screen = Screen{.name = "DP-1", .position = std::nullopt};
+    const LauncherRun run{graphicsSystem, folder.path(), words};
+    REQUIRE(graphicsSystem.record.steps.empty());
+    REQUIRE(folder.text("settings.ini") == settingsText);
+
+    // With no settings file, none is created.
+    const TempFolder noFile;
+    FakeGraphicsSystem again;
+    const LauncherRun runAgain{again, noFile.path(), words};
+    REQUIRE_FALSE(noFile.hasFile("settings.ini"));
 }
 
 TEST_CASE("A start that fails never writes the settings file", "[settings][startup]") {
+    // The options, what fails (the window, with its message, or the renderer), and the settings
+    // file before the start (nullopt: none).
+    const auto [words, windowFailure, rendererFailure, settingsText] =
+        GENERATE(table<std::vector<std::string_view>, std::optional<std::string>,
+                       std::optional<Renderer::StartFailure>, std::optional<std::string_view>>(
+            {{{"--graphics-api", "vulkan"},
+              std::nullopt,
+              Renderer::StartFailure{},
+              "screen=HDMI-2\n"},
+             {{}, std::nullopt, Renderer::StartFailure{}, "screen=HDMI-2\n"},
+             {{}, "no display available", std::nullopt, std::nullopt}}));
+    CAPTURE(words, windowFailure, settingsText);
     const TempFolder folder;
-    folder.write("settings.ini", "screen=HDMI-2\n");
-    FakeGraphicsSystem rendererFails;
-    rendererFails.screen = Screen{.name = "DP-1", .position = std::nullopt};
-    rendererFails.rendererFailure = Renderer::StartFailure{};
-    const LauncherRun chosenRun{rendererFails, folder.path(), {"--graphics-api", "vulkan"}};
-    REQUIRE(chosenRun.exitCode() == 1);
-    const LauncherRun bestRun{rendererFails, folder.path(), {}};
-    REQUIRE(bestRun.exitCode() == 1);
-    REQUIRE(folder.text("settings.ini") == "screen=HDMI-2\n");
-
-    const TempFolder noFile;
-    FakeGraphicsSystem windowFails;
-    windowFails.windowFailure = "no display available";
-    const LauncherRun failedRun{windowFails, noFile.path(), {}};
-    REQUIRE(failedRun.exitCode() == 1);
-    REQUIRE_FALSE(noFile.hasFile("settings.ini"));
+    if (settingsText) {
+        folder.write("settings.ini", *settingsText);
+    }
+    FakeGraphicsSystem graphicsSystem;
+    graphicsSystem.screen = Screen{.name = "DP-1", .position = std::nullopt};
+    graphicsSystem.windowFailure = windowFailure;
+    graphicsSystem.rendererFailure = rendererFailure;
+    const LauncherRun run{graphicsSystem, folder.path(), words};
+    REQUIRE(run.exitCode() == 1);
+    if (settingsText) {
+        REQUIRE(folder.text("settings.ini") == *settingsText);
+    } else {
+        REQUIRE_FALSE(folder.hasFile("settings.ini"));
+    }
 }
 
 TEST_CASE("When the settings file cannot be written: one warning line with its full path and the "
