@@ -9,6 +9,7 @@ add_library(engine STATIC
     platform/screen_list.cpp
     platform/sdl_library.cpp
     platform/sdl_window.cpp
+    platform/write_file_to_disk.cpp
     render/bgfx_renderer.cpp
     render/device_ids.cpp
     render/graphics_api.cpp

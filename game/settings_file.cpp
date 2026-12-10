@@ -93,6 +93,14 @@ std::error_code systemReason() {
     return {errno, std::generic_category()};
 }
 
+// The system's reason as text, or nullopt when it gave none.
+std::optional<std::string> reasonText(std::error_code reason) {
+    if (!reason) {
+        return std::nullopt;
+    }
+    return reason.message();
+}
+
 // Writes the screen's two lines to the file at this path, in place of what was there, or gives the
 // system's reason when it could not (empty when the system gave none).
 std::expected<void, std::error_code> writeScreen(const std::filesystem::path& path,
@@ -165,12 +173,12 @@ std::expected<void, std::string> SettingsFile::save(const Screen& screen) const 
     temporaryPath += temporaryFileEnding;
     const std::expected<void, std::error_code> written = writeScreen(temporaryPath, screen);
     if (!written) {
-        return std::unexpected{settingsSaveError(*path_, written.error())};
+        return std::unexpected{settingsSaveError(*path_, reasonText(written.error()))};
     }
     std::error_code swapReason;
     std::filesystem::rename(temporaryPath, *path_, swapReason); // replaces settings.ini
     if (swapReason) {
-        return std::unexpected{settingsSaveError(*path_, swapReason)};
+        return std::unexpected{settingsSaveError(*path_, reasonText(swapReason))};
     }
     return {};
 }
