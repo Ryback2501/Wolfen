@@ -16,8 +16,8 @@
 #include <utility>
 
 // Readable names in Catch2's reports, so a failed check or a captured value prints OpenGL or
-// EscapePressed instead of a number, and the way out of fullscreen instead of {?}. Catch2 looks for
-// them as specialisations of its StringMaker.
+// EscapePressed instead of a number, and the way back from fullscreen instead of {?}. Catch2 looks
+// for them as specialisations of its StringMaker.
 namespace Catch {
 
 template <> struct StringMaker<wolfen::engine::render::GraphicsApi> {
@@ -64,7 +64,7 @@ template <> struct StringMaker<wolfen::engine::platform::Window::Event> {
     }
 };
 
-// The ways out of fullscreen (FullscreenMemory::WayBack), each as its name and its values.
+// The ways back from fullscreen (FullscreenMemory::WayBack), each as its name and its values.
 template <> struct StringMaker<wolfen::engine::platform::FullscreenMemory::BackToPlace> {
     static std::string
     convert(const wolfen::engine::platform::FullscreenMemory::BackToPlace& backToPlace) {

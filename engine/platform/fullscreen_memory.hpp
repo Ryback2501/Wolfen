@@ -20,7 +20,8 @@ class FullscreenMemory {
         bool isMaximized{};
     };
 
-    // The ways back to a window when F11 leaves fullscreen.
+    // The ways back to a window when F11 leaves fullscreen, one per case of WayBack below.
+
     // Back to the window's old position and size.
     struct BackToPlace {
         Point position;
