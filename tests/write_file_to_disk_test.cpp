@@ -41,6 +41,6 @@ TEST_CASE("Writing a file to disk where a folder is in the way fails, with the s
     REQUIRE_FALSE(written.has_value());
     // The system's words differ from one system to another, so only their presence is checked.
     REQUIRE(written.error().has_value());
-    REQUIRE_FALSE(written.error()->empty());
+    REQUIRE_FALSE(written.error().value_or("").empty());
     REQUIRE(std::filesystem::is_directory(path));
 }
