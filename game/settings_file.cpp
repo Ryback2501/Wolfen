@@ -2,9 +2,9 @@
 
 #include "core/point.hpp"
 #include "platform/screen.hpp"
+#include "platform/write_file_to_disk.hpp"
 #include "settings_save_error.hpp"
 
-#include <cerrno>
 #include <charconv>
 #include <cstddef>
 #include <expected>
@@ -20,6 +20,7 @@ namespace wolfen::game {
 
 using engine::Point;
 using engine::platform::Screen;
+using engine::platform::writeFileToDisk;
 
 namespace {
 
@@ -86,41 +87,15 @@ std::string unknownFolderError(const std::string& reason) {
     return error;
 }
 
-// The system's reason for the file operation that just failed; empty (no error) when it gave none.
-// The standard does not promise that file streams set errno, but the standard libraries of GCC,
-// Apple and Visual Studio leave the failed system call's errno there.
-std::error_code systemReason() {
-    return {errno, std::generic_category()};
-}
-
-// The system's reason as text, or nullopt when it gave none.
-std::optional<std::string> reasonText(std::error_code reason) {
-    if (!reason) {
-        return std::nullopt;
-    }
-    return reason.message();
-}
-
-// Writes the screen's two lines to the file at this path, in place of what was there, or gives the
-// system's reason when it could not (empty when the system gave none).
-std::expected<void, std::error_code> writeScreen(const std::filesystem::path& path,
-                                                 const Screen& screen) {
-    errno = 0;
-    std::ofstream file{path};
-    if (!file.is_open()) {
-        return std::unexpected{systemReason()};
-    }
-    file << screenNameKey << screen.name << '\n' << screenPositionKey;
+// The screen's two lines, as the settings file holds them.
+std::string screenLines(const Screen& screen) {
+    std::string lines = std::string{screenNameKey} + screen.name + '\n';
+    lines += screenPositionKey;
     if (screen.position) {
-        file << screen.position->x << ',' << screen.position->y;
+        lines += std::to_string(screen.position->x) + ',' + std::to_string(screen.position->y);
     }
-    file << '\n';
-    errno = 0;
-    file.close(); // the lines reach the file here, so a failed write shows here too
-    if (file.fail()) {
-        return std::unexpected{systemReason()};
-    }
-    return {};
+    lines += '\n';
+    return lines;
 }
 
 // The settings file's full path in the game's folder, or the reason the folder is unknown.
@@ -166,19 +141,20 @@ std::expected<void, std::string> SettingsFile::save(const Screen& screen) const 
     if (!path_) {
         return std::unexpected{unknownFolderError(path_.error())};
     }
-    // Written next to it first, then swapped in at once, so settings.ini is never left empty or
-    // half-written when the game is killed or crashes while saving. A power cut right after can
-    // still empty it: the swap may reach the disk before the new file's contents (#80).
+    // Written next to it and forced to disk first, then swapped in at once, so settings.ini is
+    // never left empty or half-written when the game is killed, crashes or loses power while
+    // saving: the swap cannot reach the disk before the new file's contents.
     std::filesystem::path temporaryPath = *path_;
     temporaryPath += temporaryFileEnding;
-    const std::expected<void, std::error_code> written = writeScreen(temporaryPath, screen);
+    const std::expected<void, std::optional<std::string>> written =
+        writeFileToDisk(temporaryPath, screenLines(screen));
     if (!written) {
-        return std::unexpected{settingsSaveError(*path_, reasonText(written.error()))};
+        return std::unexpected{settingsSaveError(*path_, written.error())};
     }
     std::error_code swapReason;
     std::filesystem::rename(temporaryPath, *path_, swapReason); // replaces settings.ini
     if (swapReason) {
-        return std::unexpected{settingsSaveError(*path_, reasonText(swapReason))};
+        return std::unexpected{settingsSaveError(*path_, swapReason.message())};
     }
     return {};
 }
