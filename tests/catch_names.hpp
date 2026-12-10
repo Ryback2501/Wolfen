@@ -8,10 +8,14 @@
 
 #include "platform/fullscreen_memory.hpp"
 #include "platform/window.hpp"
+#include "render/device_ids.hpp"
 #include "render/graphics_api.hpp"
 
 #include <catch2/catch_tostring.hpp>
 
+#include <iomanip>
+#include <ios>
+#include <sstream>
 #include <string>
 #include <utility>
 
@@ -61,6 +65,16 @@ template <> struct StringMaker<wolfen::engine::platform::Window::Event> {
         }
         // A value outside the enum, which only a broken cast can make: shown as its number.
         return "Window::Event " + std::to_string(std::to_underlying(event));
+    }
+};
+
+// A device's ids as hex numbers, as GPU tools show them: "0x1414:0x008C".
+template <> struct StringMaker<wolfen::engine::render::DeviceIds> {
+    static std::string convert(const wolfen::engine::render::DeviceIds& deviceIds) {
+        std::ostringstream text;
+        text << std::hex << std::uppercase << std::setfill('0') << "0x" << std::setw(4)
+             << deviceIds.vendorId << ":0x" << std::setw(4) << deviceIds.deviceId;
+        return text.str();
     }
 };
 
