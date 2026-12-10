@@ -28,9 +28,11 @@ FetchContent_Declare(
     GIT_SHALLOW TRUE
     SYSTEM)
 
-# Catch2 v3: unit tests. Its printer for std::optional is off by default: switched on, a failed
-# check or a captured value shows an optional's value, or { } when empty, instead of {?}.
+# Catch2 v3: unit tests. Its printers for std::optional and std::variant are off by default:
+# switched on, a failed check or a captured value shows an optional's value, or { } when empty, and
+# the value a variant holds, instead of {?}.
 set(CATCH_CONFIG_ENABLE_OPTIONAL_STRINGMAKER ON CACHE BOOL "" FORCE)
+set(CATCH_CONFIG_ENABLE_VARIANT_STRINGMAKER ON CACHE BOOL "" FORCE)
 FetchContent_Declare(
     Catch2
     GIT_REPOSITORY https://github.com/catchorg/Catch2.git

@@ -6,6 +6,7 @@
 // would bring the numbers back, so every file that includes it keeps it.
 // IWYU pragma: always_keep
 
+#include "platform/fullscreen_memory.hpp"
 #include "platform/window.hpp"
 #include "render/graphics_api.hpp"
 
@@ -15,7 +16,8 @@
 #include <utility>
 
 // Readable names in Catch2's reports, so a failed check or a captured value prints OpenGL or
-// EscapePressed instead of a number. Catch2 looks for them as specialisations of its StringMaker.
+// EscapePressed instead of a number, and the way out of fullscreen instead of {?}. Catch2 looks for
+// them as specialisations of its StringMaker.
 namespace Catch {
 
 template <> struct StringMaker<wolfen::engine::render::GraphicsApi> {
@@ -59,6 +61,39 @@ template <> struct StringMaker<wolfen::engine::platform::Window::Event> {
         }
         // A value outside the enum, which only a broken cast can make: shown as its number.
         return "Window::Event " + std::to_string(std::to_underlying(event));
+    }
+};
+
+// The ways out of fullscreen (FullscreenMemory::WayBack), each as its name and its values.
+template <> struct StringMaker<wolfen::engine::platform::FullscreenMemory::BackToPlace> {
+    static std::string
+    convert(const wolfen::engine::platform::FullscreenMemory::BackToPlace& backToPlace) {
+        return "BackToPlace at (" + std::to_string(backToPlace.position.x) + ", " +
+               std::to_string(backToPlace.position.y) + "), " +
+               std::to_string(backToPlace.size.width) + "x" +
+               std::to_string(backToPlace.size.height);
+    }
+};
+
+template <> struct StringMaker<wolfen::engine::platform::FullscreenMemory::MaximizeAgain> {
+    static std::string convert(const wolfen::engine::platform::FullscreenMemory::MaximizeAgain&
+                               /*maximizeAgain*/) {
+        return "MaximizeAgain";
+    }
+};
+
+template <> struct StringMaker<wolfen::engine::platform::FullscreenMemory::FirstSizeCentred> {
+    static std::string
+    convert(const wolfen::engine::platform::FullscreenMemory::FirstSizeCentred& firstSizeCentred) {
+        return "FirstSizeCentred " + std::to_string(firstSizeCentred.size.width) + "x" +
+               std::to_string(firstSizeCentred.size.height);
+    }
+};
+
+template <> struct StringMaker<wolfen::engine::platform::FullscreenMemory::NothingToRestore> {
+    static std::string convert(const wolfen::engine::platform::FullscreenMemory::NothingToRestore&
+                               /*nothingToRestore*/) {
+        return "NothingToRestore";
     }
 };
 
