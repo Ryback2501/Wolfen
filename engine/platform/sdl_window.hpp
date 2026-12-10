@@ -2,6 +2,7 @@
 #define WOLFEN_ENGINE_PLATFORM_SDL_WINDOW_HPP
 
 #include "core/size.hpp"
+#include "platform/fullscreen_memory.hpp"
 #include "platform/screen.hpp"
 #include "platform/window.hpp"
 
@@ -47,14 +48,6 @@ class SdlWindow final : public Window {
         void operator()(SDL_Window* sdlWindow) const;
     };
 
-    // Where a window was, and how big, before it went fullscreen.
-    struct WindowedPlacement {
-        int x{};
-        int y{};
-        Size size;
-        bool isMaximized{};
-    };
-
     // Saves where the window is, then covers the screen that holds its centre.
     void enterFullscreen();
     // Back to a window, where and how big it was before (where the system allows).
@@ -64,13 +57,9 @@ class SdlWindow final : public Window {
     // closes.
     VideoSystem videoSystem_;
     std::unique_ptr<SDL_Window, SdlWindowDeleter> sdlWindow_;
-    // For a window that opened in fullscreen: its size when it first leaves it.
-    std::optional<Size> firstWindowedSize_;
-    // Saved when F11 takes the window to fullscreen.
-    std::optional<WindowedPlacement> windowedPlacement_;
-    // Both are forgotten whenever the window leaves fullscreen, by F11 or by the system (a title
-    // bar button, a system shortcut), so an old place is never used again. A window the system put
-    // in fullscreen is put back by SDL itself.
+    // How the window got to fullscreen, and so where F11 takes it back. A window the system put in
+    // fullscreen is put back by SDL itself.
+    FullscreenMemory fullscreenMemory_;
 };
 
 } // namespace wolfen::engine::platform

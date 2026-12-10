@@ -2,6 +2,7 @@
 
 #include "core/point.hpp"
 #include "core/startup_error.hpp"
+#include "platform/fullscreen_memory.hpp"
 #include "platform/screen.hpp"
 #include "platform/screen_list.hpp"
 #include "platform/window.hpp"
@@ -18,6 +19,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
 namespace wolfen::engine::platform {
@@ -169,6 +171,32 @@ Properties windowCreationProperties(const Window::Request& request) {
     return properties;
 }
 
+// Asks the system to take a window that has just left fullscreen the way back, on the screen it was
+// on. The system may refuse or ignore a request (Wayland always ignores a position): the window
+// then keeps the size and place the system gave it, which the player sees, and nothing is reported
+// or retried.
+struct WayBackRequests {
+    SDL_Window* sdlWindow{};
+    SDL_DisplayID display{};
+
+    void operator()(const FullscreenMemory::BackToPlace& backToPlace) const {
+        static_cast<void>(
+            SDL_SetWindowSize(sdlWindow, backToPlace.size.width, backToPlace.size.height));
+        static_cast<void>(
+            SDL_SetWindowPosition(sdlWindow, backToPlace.position.x, backToPlace.position.y));
+    }
+    void operator()(const FullscreenMemory::MaximizeAgain& /*maximizeAgain*/) const {
+        static_cast<void>(SDL_MaximizeWindow(sdlWindow));
+    }
+    void operator()(const FullscreenMemory::FirstSizeCentred& firstSizeCentred) const {
+        const auto centredPosition = static_cast<int>(SDL_WINDOWPOS_CENTERED_DISPLAY(display));
+        static_cast<void>(SDL_SetWindowSize(sdlWindow, firstSizeCentred.size.width,
+                                            firstSizeCentred.size.height));
+        static_cast<void>(SDL_SetWindowPosition(sdlWindow, centredPosition, centredPosition));
+    }
+    void operator()(const FullscreenMemory::NothingToRestore& /*nothingToRestore*/) const {}
+};
+
 } // namespace
 
 SdlWindow::VideoSystem::VideoSystem() {
@@ -199,7 +227,7 @@ SdlWindow::SdlWindow(const Window::Request& request)
         throw StartupError{sdlError("could not open the window")};
     }
     if (request.placement.windowMode == WindowMode::Fullscreen) {
-        firstWindowedSize_ = request.windowedSize;
+        fullscreenMemory_.openedInFullscreen(request.windowedSize);
     }
 }
 
@@ -208,8 +236,7 @@ std::vector<Window::Event> SdlWindow::pollEvents() {
     SDL_Event event{};
     while (SDL_PollEvent(&event)) {
         if (event.type == SDL_EVENT_WINDOW_LEAVE_FULLSCREEN) {
-            firstWindowedSize_.reset();
-            windowedPlacement_.reset();
+            fullscreenMemory_.leftFullscreen();
         }
         if (const std::optional<Window::Event> windowEvent = windowEventFor(event)) {
             events.push_back(*windowEvent);
@@ -246,13 +273,14 @@ void SdlWindow::switchFullscreen() {
 }
 
 void SdlWindow::enterFullscreen() {
-    WindowedPlacement placement;
+    FullscreenMemory::WindowedPlacement placement;
     // Both fail only for a window that does not exist, and this one exists as long as the object.
-    static_cast<void>(SDL_GetWindowPosition(sdlWindow_.get(), &placement.x, &placement.y));
+    static_cast<void>(
+        SDL_GetWindowPosition(sdlWindow_.get(), &placement.position.x, &placement.position.y));
     static_cast<void>(
         SDL_GetWindowSize(sdlWindow_.get(), &placement.size.width, &placement.size.height));
     placement.isMaximized = (SDL_GetWindowFlags(sdlWindow_.get()) & SDL_WINDOW_MAXIMIZED) != 0;
-    windowedPlacement_ = placement;
+    fullscreenMemory_.enteredFullscreen(placement);
 
     // Borderless, on the screen that holds the window's centre (see windowCreationProperties). If
     // it fails, the window stays as it is, and the player sees that F11 did nothing.
@@ -271,25 +299,8 @@ void SdlWindow::leaveFullscreen() {
     // system takes too long, SDL stops waiting, and the requests below are sent anyway.
     static_cast<void>(SDL_SyncWindow(sdlWindow_.get()));
 
-    // The system may refuse or ignore a request (Wayland always ignores a position): the window
-    // keeps the size and place the system gave it, which the player sees, and nothing is reported
-    // or retried.
-    if (windowedPlacement_) {
-        if (windowedPlacement_->isMaximized) {
-            static_cast<void>(SDL_MaximizeWindow(sdlWindow_.get()));
-        } else {
-            static_cast<void>(SDL_SetWindowSize(sdlWindow_.get(), windowedPlacement_->size.width,
-                                                windowedPlacement_->size.height));
-            static_cast<void>(SDL_SetWindowPosition(sdlWindow_.get(), windowedPlacement_->x,
-                                                    windowedPlacement_->y));
-        }
-    } else if (firstWindowedSize_) {
-        const auto centredPosition = static_cast<int>(SDL_WINDOWPOS_CENTERED_DISPLAY(display));
-        static_cast<void>(SDL_SetWindowSize(sdlWindow_.get(), firstWindowedSize_->width,
-                                            firstWindowedSize_->height));
-        static_cast<void>(
-            SDL_SetWindowPosition(sdlWindow_.get(), centredPosition, centredPosition));
-    }
+    std::visit(WayBackRequests{.sdlWindow = sdlWindow_.get(), .display = display},
+               fullscreenMemory_.wayBack());
     // Waits for the requests above, as when entering fullscreen; a timeout changes nothing.
     static_cast<void>(SDL_SyncWindow(sdlWindow_.get()));
 }
