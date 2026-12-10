@@ -10,6 +10,7 @@ add_library(engine STATIC
     platform/sdl_library.cpp
     platform/sdl_window.cpp
     render/bgfx_renderer.cpp
+    render/device_ids.cpp
     render/graphics_api.cpp
     app/sdl_bgfx_system.cpp)
 # Each library is included from its own folder ("core/version.hpp"), never from the repo root:

@@ -4,6 +4,7 @@
 #include "core/first_match.hpp"
 #include "core/size.hpp"
 #include "platform/window.hpp"
+#include "render/device_ids.hpp"
 #include "render/graphics_api.hpp"
 #include "render/renderer.hpp"
 
@@ -93,39 +94,22 @@ void setSwapChainSize(bgfx::SwapChain& swapChain, Size pixelSize) {
     swapChain.height = static_cast<std::uint32_t>(pixelSize.height);
 }
 
-// Windows' software rasterizer (WARP) as Direct3D lists it: the "Microsoft Basic Render Driver",
-// with Microsoft's vendor id.
-constexpr std::uint16_t warpDeviceId = 0x008C;
+// The ids in device_ids.hpp are bgfx's own: a bgfx update that changed one stops the build.
+static_assert(softwareRasterizerVendorId == BGFX_PCI_ID_SOFTWARE_RASTERIZER,
+              "softwareRasterizerVendorId must match bgfx's BGFX_PCI_ID_SOFTWARE_RASTERIZER");
+static_assert(microsoftVendorId == BGFX_PCI_ID_MICROSOFT,
+              "microsoftVendorId must match bgfx's BGFX_PCI_ID_MICROSOFT");
 
-// Whether the device bgfx runs on has a CPU device's ids: bgfx's software id, or WARP's.
-bool hasCpuDeviceIds(const bgfx::Caps& caps) {
-    return caps.vendorId == BGFX_PCI_ID_SOFTWARE_RASTERIZER ||
-           (caps.vendorId == BGFX_PCI_ID_MICROSOFT && caps.deviceId == warpDeviceId);
-}
-
-// Whether bgfx draws on a CPU device.
-// - Direct3D: on the WARP adapter, or on an adapter with no vendor id, which bgfx reports with its
-//   software id.
-// - Vulkan: bgfx keeps the device's own vendor id, but its list of devices marks CPU devices with
-//   its software id. The device in use is a CPU one when the list has a software entry with its
-//   device id, and no graphics card with both its vendor and device ids.
-// WARP that bgfx falls back to by itself (Direct3D 11 retrying on a graphics card's adapter) is
-// not recognised.
-bool deviceDrawsWithCpu(const bgfx::Caps& caps) {
-    if (hasCpuDeviceIds(caps)) {
-        return true;
-    }
+// The ids of the devices bgfx lists, at most as many as its list holds.
+std::vector<DeviceIds> listedDeviceIds(const bgfx::Caps& caps) {
     const std::span<const bgfx::Caps::GPU> devices{caps.gpu};
     const auto listedDevices = devices.first(std::min<std::size_t>(caps.numGPUs, devices.size()));
-    const bool isListedAsCpu =
-        std::ranges::any_of(listedDevices, [&caps](const bgfx::Caps::GPU& gpu) {
-            return gpu.vendorId == BGFX_PCI_ID_SOFTWARE_RASTERIZER && gpu.deviceId == caps.deviceId;
-        });
-    const bool isListedAsGraphicsCard =
-        std::ranges::any_of(listedDevices, [&caps](const bgfx::Caps::GPU& gpu) {
-            return gpu.vendorId == caps.vendorId && gpu.deviceId == caps.deviceId;
-        });
-    return isListedAsCpu && !isListedAsGraphicsCard;
+    std::vector<DeviceIds> listed;
+    listed.reserve(listedDevices.size());
+    for (const bgfx::Caps::GPU& gpu : listedDevices) {
+        listed.push_back(DeviceIds{.vendorId = gpu.vendorId, .deviceId = gpu.deviceId});
+    }
+    return listed;
 }
 
 // Why a renderer cannot start in a window with no handle, naming the video driver when there is
@@ -193,10 +177,10 @@ BgfxRenderer::start(const platform::Window& window, std::optional<GraphicsApi> g
         // four adapters and WARP is listed last, so a computer with more misses it; this is
         // accepted. Vulkan picks the device bgfx marks with its software id: a device of type CPU.
         if (graphicsApi && isDirect3D(*graphicsApi)) {
-            init.vendorId = BGFX_PCI_ID_MICROSOFT;
+            init.vendorId = microsoftVendorId;
             init.deviceId = warpDeviceId;
         } else {
-            init.vendorId = BGFX_PCI_ID_SOFTWARE_RASTERIZER;
+            init.vendorId = softwareRasterizerVendorId;
         }
     }
     init.platformData.type = nativeHandles.kind == platform::Window::NativeHandles::Kind::Wayland
@@ -217,7 +201,10 @@ BgfxRenderer::start(const platform::Window& window, std::optional<GraphicsApi> g
     const bgfx::RendererType::Enum bgfxType = bgfx::getRendererType();
     renderer->displayName_ =
         displayNameOf(graphicsApiOf(bgfxType), bgfx::getRendererName(bgfxType));
-    renderer->drawsWithCpu_ = deviceDrawsWithCpu(*bgfx::getCaps());
+    const bgfx::Caps& caps = *bgfx::getCaps();
+    // Qualified: inside BgfxRenderer, the plain name would be its own drawsWithCpu().
+    renderer->drawsWithCpu_ = render::drawsWithCpu(
+        DeviceIds{.vendorId = caps.vendorId, .deviceId = caps.deviceId}, listedDeviceIds(caps));
     if (device == Device::Cpu && !renderer->drawsWithCpu_) {
         // bgfx falls back to a graphics card when it finds no CPU device.
         return std::unexpected{StartFailure{
