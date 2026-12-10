@@ -27,11 +27,11 @@ class SettingsFile {
     //   around each. It is unknown (nullopt) when the line is missing, empty or anything else.
     [[nodiscard]] std::optional<engine::platform::Screen> screen() const;
     // Writes the file again with the given screen, through settings.ini.tmp next to it, which then
-    // replaces it in one step: if the game is killed or crashes while saving, settings.ini is
-    // either the old file or the new one. Or says why it could not: "could not save settings to
-    // <the file's full path>: <the system's reason>", or "could not save settings: the game's
-    // folder is unknown (<the system's reason>)". Each leaves out the reason when the system gave
-    // none.
+    // replaces it in one step once its contents are on disk: if the game is killed, crashes or
+    // loses power while saving, settings.ini is either the old file or the new one. Or says why it
+    // could not: "could not save settings to <the file's full path>: <the system's reason>", or
+    // "could not save settings: the game's folder is unknown (<the system's reason>)". Each leaves
+    // out the reason when the system gave none.
     [[nodiscard]] std::expected<void, std::string>
     save(const engine::platform::Screen& screen) const;
 

@@ -143,7 +143,8 @@ std::expected<void, std::string> SettingsFile::save(const Screen& screen) const 
     }
     // Written next to it and forced to disk first, then swapped in at once, so settings.ini is
     // never left empty or half-written when the game is killed, crashes or loses power while
-    // saving: the swap cannot reach the disk before the new file's contents.
+    // saving: the swap cannot reach the disk before the new file's contents. After a power cut it
+    // is the old file (none, on a first save) or the new one; the folder is not forced to disk.
     std::filesystem::path temporaryPath = *path_;
     temporaryPath += temporaryFileEnding;
     const std::expected<void, std::optional<std::string>> written =
