@@ -116,9 +116,8 @@ class LauncherRun final {
     // gameFolder: where the settings file is kept, or the reason the system cannot say.
     LauncherRun(FakeGraphicsSystem& graphicsSystem,
                 const std::expected<std::filesystem::path, std::string>& gameFolder,
-                std::initializer_list<std::string_view> words)
-        : exitCode_{launcher(graphicsSystem, game::SettingsFile{gameFolder})
-                        .run(std::vector<std::string_view>{words})} {}
+                const std::vector<std::string_view>& words)
+        : exitCode_{launcher(graphicsSystem, game::SettingsFile{gameFolder}).run(words)} {}
 
     // wordsWithProgramName: the program's name and the words after it, for example {"wolfen",
     // "--version"}.
